@@ -1,3 +1,66 @@
+#include <Preferences.h>
+
+static const byte WIFI_MAX_GUARDADAS = 5;
+static Preferences wifiPrefs;
+
+static String wifiLeerSSID(byte indice) {
+  wifiPrefs.begin("wifi_cfg", true);
+  String valor = wifiPrefs.getString((String("ssid") + indice).c_str(), "");
+  wifiPrefs.end();
+  return valor;
+}
+
+static String wifiLeerClave(byte indice) {
+  wifiPrefs.begin("wifi_cfg", true);
+  String valor = wifiPrefs.getString((String("pass") + indice).c_str(), "");
+  wifiPrefs.end();
+  return valor;
+}
+
+static int wifiCantidadGuardadas() {
+  int cantidad = 0;
+  for (byte i = 0; i < WIFI_MAX_GUARDADAS; i++) {
+    if (wifiLeerSSID(i).length() > 0) cantidad++;
+  }
+  return cantidad;
+}
+
+static bool wifiGuardarDatos(const String& ssid, const String& clave) {
+  int destino = -1;
+
+  for (byte i = 0; i < WIFI_MAX_GUARDADAS; i++) {
+    String existente = wifiLeerSSID(i);
+    if (existente == ssid) {
+      destino = i;
+      break;
+    }
+    if (destino < 0 && existente.length() == 0) destino = i;
+  }
+
+  if (destino < 0) return false;
+
+  wifiPrefs.begin("wifi_cfg", false);
+  wifiPrefs.putString((String("ssid") + destino).c_str(), ssid);
+  wifiPrefs.putString((String("pass") + destino).c_str(), clave);
+  wifiPrefs.end();
+  return true;
+}
+
+static void wifiEliminarGuardada(byte indice) {
+  if (indice >= WIFI_MAX_GUARDADAS) return;
+
+  wifiPrefs.begin("wifi_cfg", false);
+  for (byte i = indice; i < WIFI_MAX_GUARDADAS - 1; i++) {
+    String siguienteSSID = wifiPrefs.getString((String("ssid") + (i + 1)).c_str(), "");
+    String siguientePass = wifiPrefs.getString((String("pass") + (i + 1)).c_str(), "");
+    wifiPrefs.putString((String("ssid") + i).c_str(), siguienteSSID);
+    wifiPrefs.putString((String("pass") + i).c_str(), siguientePass);
+  }
+  wifiPrefs.remove((String("ssid") + (WIFI_MAX_GUARDADAS - 1)).c_str());
+  wifiPrefs.remove((String("pass") + (WIFI_MAX_GUARDADAS - 1)).c_str());
+  wifiPrefs.end();
+}
+
 static void dibujarListaRedes(int total, int elegido) {
   if (!lcdOK) {
     Serial.println("REDES ENCONTRADAS:");
@@ -59,8 +122,130 @@ static int elegirRedEscaneada(int total) {
   }
 }
 
+// Joystick: arriba/abajo cambia caracter; izquierda/derecha mueve cursor.
+// Pulsacion corta escribe; pulsacion larga termina. La clave se ve completa.
+static bool wifiIngresarClave(String& clave) {
+  const char* caracteres = " abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%&*()-_=+.,:;";
+  const int cantidadCaracteres = strlen(caracteres);
+  const int indiceBorrar = cantidadCaracteres;
+  int seleccionado = 1;
+  int cursor = 0;
+  clave = "";
+
+  if (lcdOK) lcd->clear();
+  escribirLinea(0, "CLAVE WIFI VISIBLE");
+  escribirLinea(3, "CLICK=LETRA HOLD=OK");
+
+  while (true) {
+    String vista = clave;
+    if (cursor == vista.length()) vista += caracteres[seleccionado < cantidadCaracteres ? seleccionado : 0];
+
+    int inicio = 0;
+    if (cursor >= 19) inicio = cursor - 18;
+    String linea = vista.substring(inicio, inicio + 20);
+    escribirLinea(1, linea);
+
+    String estado = "POS:";
+    estado += String(cursor + 1);
+    estado += " ";
+    estado += (seleccionado == indiceBorrar) ? "BORRAR" : String(caracteres[seleccionado]);
+    escribirLinea(2, estado);
+
+    int y = analogRead(PIN_VRY);
+    int x = analogRead(PIN_VRX);
+
+    if (y < 1100) {
+      seleccionado = (seleccionado + 1) % (cantidadCaracteres + 1);
+      delay(180);
+    } else if (y > 3000) {
+      seleccionado--;
+      if (seleccionado < 0) seleccionado = cantidadCaracteres;
+      delay(180);
+    }
+
+    if (x < 1100) {
+      if (cursor > 0) cursor--;
+      delay(180);
+    } else if (x > 3000) {
+      if (cursor < (int)clave.length()) cursor++;
+      delay(180);
+    }
+
+    if (digitalRead(PIN_SW) == LOW) {
+      unsigned long inicioPulsacion = millis();
+      while (digitalRead(PIN_SW) == LOW) delay(10);
+      unsigned long duracion = millis() - inicioPulsacion;
+
+      if (duracion >= 900) {
+        if (clave.length() < 8 || clave.length() > 63) {
+          mensaje("CLAVE INVALIDA", "USE 8 A 63");
+          if (lcdOK) lcd->clear();
+          escribirLinea(0, "CLAVE WIFI VISIBLE");
+          escribirLinea(3, "CLICK=LETRA HOLD=OK");
+          continue;
+        }
+        return true;
+      }
+
+      if (seleccionado == indiceBorrar) {
+        if (cursor > 0 && clave.length() > 0) {
+          clave.remove(cursor - 1, 1);
+          cursor--;
+        }
+      } else {
+        char c = caracteres[seleccionado];
+        if (cursor < (int)clave.length()) {
+          clave.setCharAt(cursor, c);
+        } else if (clave.length() < 63) {
+          clave += c;
+        }
+        if (cursor < 63) cursor++;
+      }
+      delay(160);
+    }
+  }
+}
+
+static void menuRedesGuardadas() {
+  int cantidad = wifiCantidadGuardadas();
+  if (cantidad == 0) {
+    mensaje("SIN REDES GUARDADAS", "");
+    return;
+  }
+
+  String nombres[WIFI_MAX_GUARDADAS];
+  const char* opciones[WIFI_MAX_GUARDADAS];
+  int mapa[WIFI_MAX_GUARDADAS];
+  int usados = 0;
+
+  for (byte i = 0; i < WIFI_MAX_GUARDADAS; i++) {
+    nombres[usados] = wifiLeerSSID(i);
+    if (nombres[usados].length() > 0) {
+      mapa[usados] = i;
+      opciones[usados] = nombres[usados].c_str();
+      usados++;
+    }
+  }
+
+  int elegido = menuLista("REDES GUARDADAS", opciones, usados);
+  if (elegido < 0 || elegido >= usados) return;
+
+  const char* acciones[] = {"ELIMINAR RED", "VOLVER"};
+  int accion = menuLista("RED SELECCIONADA", acciones, 2);
+  if (accion == 0) {
+    wifiEliminarGuardada(mapa[elegido]);
+    mensaje("RED ELIMINADA", "CORRECTAMENTE");
+  }
+}
+
 void menuWifi() {
-  const char* const op[] = {"ESCANEAR REDES", "REDES GUARDADAS", "MODO AP EMERGENCIA", "VOLVER"};
+  const char* const op[] = {
+    "ESCANEAR REDES",
+    "REDES GUARDADAS",
+    "MODO AP EMERGENCIA",
+    "VOLVER"
+  };
+
   int n = menuLista("WIFI", op, 4);
 
   if (n == 0) {
@@ -76,14 +261,21 @@ void menuWifi() {
       int elegida = elegirRedEscaneada(total);
       if (elegida >= 0) {
         String ssid = WiFi.SSID(elegida);
-        String detalle = ssid;
-        if (detalle.length() > 20) detalle = detalle.substring(0, 20);
-        mensaje("RED SELECCIONADA", detalle.c_str());
+        String clave;
+        if (wifiIngresarClave(clave)) {
+          if (wifiGuardarDatos(ssid, clave)) {
+            mensaje("RED GUARDADA", ssid.c_str());
+          } else {
+            mensaje("MEMORIA COMPLETA", "ELIMINE UNA RED");
+          }
+        }
       }
     }
     WiFi.scanDelete();
+
   } else if (n == 1) {
-    mensaje("REDES GUARDADAS", "PENDIENTE");
+    menuRedesGuardadas();
+
   } else if (n == 2) {
     mensaje("MODO AP EMERGENCIA", "PENDIENTE");
   }
