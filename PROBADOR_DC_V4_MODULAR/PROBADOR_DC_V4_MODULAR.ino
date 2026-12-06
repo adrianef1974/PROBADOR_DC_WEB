@@ -1,0 +1,112 @@
+/*
+  PROBADOR DC V4 - BASE MODULAR
+  ESP32 DevKit V1 / LCD 20x4 I2C / joystick
+  Base de interfaz. Las etapas de potencia permanecen deshabilitadas.
+*/
+#include <Wire.h>
+#include <SPI.h>
+#include <SD.h>
+#include <WiFi.h>
+#include <LiquidCrystal_I2C.h>
+#include <Adafruit_INA219.h>
+
+const int PIN_SDA = 21, PIN_SCL = 22;
+const int PIN_VRX = 34, PIN_VRY = 35, PIN_SW = 32;
+const int PIN_SD_CS = 4, PIN_SD_SCK = 18, PIN_SD_MISO = 19, PIN_SD_MOSI = 23;
+const int PIN_RELE_1 = 16, PIN_RELE_2 = 17, PIN_RELE_3 = 26, PIN_RELE_4 = 27;
+const int RELES_OFF = HIGH; // Modulo de reles activo en LOW.
+
+LiquidCrystal_I2C* lcd = nullptr;
+Adafruit_INA219 ina219;
+bool lcdOK = false, ina219OK = false, sdOK = false;
+String tipoMedicion = "AC";
+
+int menuLista(const char* titulo, const char* const opciones[], int cantidad);
+void mensaje(const char* linea1, const char* linea2 = "");
+void menuPrincipal();
+void menuSeleccionACDC();
+void menuEnsayos();
+void menuWifi();
+void menuConfiguracion();
+void menuCalibracion();
+void menuGPIO();
+void menuDiagnostico();
+void menuConfigTecnica();
+void menuMemoria();
+void menuRestaurar();
+void menuInfo();
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_RELE_1, OUTPUT); pinMode(PIN_RELE_2, OUTPUT);
+  pinMode(PIN_RELE_3, OUTPUT); pinMode(PIN_RELE_4, OUTPUT);
+  digitalWrite(PIN_RELE_1, RELES_OFF); digitalWrite(PIN_RELE_2, RELES_OFF);
+  digitalWrite(PIN_RELE_3, RELES_OFF); digitalWrite(PIN_RELE_4, RELES_OFF);
+  pinMode(PIN_SW, INPUT_PULLUP);
+  Wire.begin(PIN_SDA, PIN_SCL);
+
+  byte direccionLCD = 0;
+  for (byte a : {byte(0x27), byte(0x3F)}) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) { direccionLCD = a; break; }
+  }
+  if (direccionLCD) {
+    lcd = new LiquidCrystal_I2C(direccionLCD, 20, 4);
+    lcd->init(); lcd->backlight(); lcdOK = true;
+  }
+  ina219OK = ina219.begin();
+
+  SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
+  sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
+
+  mensaje("PROBADOR DC V4", "BASE MODULAR");
+  delay(900);
+}
+
+void loop() { menuPrincipal(); }
+
+void escribirLinea(byte fila, const String& texto) {
+  if (!lcdOK) { Serial.println(texto); return; }
+  lcd->setCursor(0, fila);
+  String salida = texto;
+  while (salida.length() < 20) salida += ' ';
+  lcd->print(salida.substring(0, 20));
+}
+
+void mensaje(const char* linea1, const char* linea2) {
+  if (lcdOK) {
+    lcd->clear(); escribirLinea(0, linea1); escribirLinea(1, linea2);
+    escribirLinea(3, "SW: VOLVER");
+  } else {
+    Serial.println(linea1); Serial.println(linea2);
+  }
+  while (digitalRead(PIN_SW) == LOW) delay(10);
+  while (digitalRead(PIN_SW) == HIGH) delay(10);
+  delay(180);
+}
+
+int menuLista(const char* titulo, const char* const opciones[], int cantidad) {
+  int elegido = 0;
+  while (true) {
+    if (lcdOK) {
+      lcd->clear(); escribirLinea(0, titulo);
+      int inicio = (elegido / 3) * 3;
+      for (int fila = 0; fila < 3 && inicio + fila < cantidad; fila++) {
+        String s = (inicio + fila == elegido) ? ">" : " ";
+        s += opciones[inicio + fila];
+        escribirLinea(fila + 1, s);
+      }
+    } else {
+      Serial.println(titulo);
+      for (int i = 0; i < cantidad; i++) Serial.println(opciones[i]);
+    }
+    int y = analogRead(PIN_VRY);
+    if (y < 1100) { elegido = (elegido + cantidad - 1) % cantidad; delay(190); }
+    else if (y > 3000) { elegido = (elegido + 1) % cantidad; delay(190); }
+    if (digitalRead(PIN_SW) == LOW) {
+      delay(180);
+      while (digitalRead(PIN_SW) == LOW) delay(10);
+      return elegido;
+    }
+  }
+}
