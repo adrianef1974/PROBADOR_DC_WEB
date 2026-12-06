@@ -87,22 +87,51 @@ void mensaje(const char* linea1, const char* linea2) {
 
 int menuLista(const char* titulo, const char* const opciones[], int cantidad) {
   int elegido = 0;
+  bool redibujar = true;
+
+  // Se limpia una sola vez al entrar al menu.
+  if (lcdOK) lcd->clear();
+
   while (true) {
-    if (lcdOK) {
-      lcd->clear(); escribirLinea(0, titulo);
-      int inicio = (elegido / 3) * 3;
-      for (int fila = 0; fila < 3 && inicio + fila < cantidad; fila++) {
-        String s = (inicio + fila == elegido) ? ">" : " ";
-        s += opciones[inicio + fila];
-        escribirLinea(fila + 1, s);
+    // Dibujar solamente al entrar o cuando cambia la seleccion.
+    if (redibujar) {
+      if (lcdOK) {
+        escribirLinea(0, titulo);
+        int inicio = (elegido / 3) * 3;
+
+        // Se escriben siempre las tres filas para borrar restos de textos anteriores.
+        for (int fila = 0; fila < 3; fila++) {
+          int indice = inicio + fila;
+          if (indice < cantidad) {
+            String s = (indice == elegido) ? ">" : " ";
+            s += opciones[indice];
+            escribirLinea(fila + 1, s);
+          } else {
+            escribirLinea(fila + 1, "");
+          }
+        }
+      } else {
+        Serial.println(titulo);
+        for (int i = 0; i < cantidad; i++) {
+          String s = (i == elegido) ? "> " : "  ";
+          s += opciones[i];
+          Serial.println(s);
+        }
       }
-    } else {
-      Serial.println(titulo);
-      for (int i = 0; i < cantidad; i++) Serial.println(opciones[i]);
+      redibujar = false;
     }
+
     int y = analogRead(PIN_VRY);
-    if (y < 1100) { elegido = (elegido + cantidad - 1) % cantidad; delay(190); }
-    else if (y > 3000) { elegido = (elegido + 1) % cantidad; delay(190); }
+    if (y < 1100) {
+      elegido = (elegido + cantidad - 1) % cantidad;
+      redibujar = true;
+      delay(190);
+    } else if (y > 3000) {
+      elegido = (elegido + 1) % cantidad;
+      redibujar = true;
+      delay(190);
+    }
+
     if (digitalRead(PIN_SW) == LOW) {
       delay(180);
       while (digitalRead(PIN_SW) == LOW) delay(10);
