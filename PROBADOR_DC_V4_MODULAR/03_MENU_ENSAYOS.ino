@@ -210,33 +210,56 @@ static void configurarModo(byte modo) {
   }
 }
 
-// Lectura continua y antirrebote del pulsador hombre muerto.
-// Solo informa el estado: NO inicia ensayos ni activa potencia.
+// Control coordinado de los dos reles de carga.
+// R1 y R2 son activos en LOW. Esta activacion es SOLO de logica:
+// no conectar potencia, fuente de ensayo ni carga real.
+static void activarRelesCarga(bool activar) {
+  const int estado = activar ? LOW : RELES_OFF;
+  digitalWrite(PIN_RELE_1, estado);
+  digitalWrite(PIN_RELE_2, estado);
+}
+
+static bool solicitarParadaPorJoystick() {
+  if (digitalRead(PIN_SW) != LOW) return false;
+  delay(35);
+  if (digitalRead(PIN_SW) != LOW) return false;
+  while (digitalRead(PIN_SW) == LOW) {
+    atenderServidorWeb();
+    delay(5);
+  }
+  delay(120);
+  return true;
+}
+
+// MANUAL: R1 y R2 activos mientras se mantiene apretado GPIO13.
+// Al soltar el pulsador, ambos se desactivan inmediatamente tras debounce.
 static void esperarPulsadorManual() {
   pinMode(PIN_PULSADOR_MANUAL, INPUT_PULLUP);
+  activarRelesCarga(false);
 
   int ultimaLectura = digitalRead(PIN_PULSADOR_MANUAL);
   int estadoEstable = ultimaLectura;
   unsigned long instanteCambio = millis();
+  bool estadoMostrado = !estadoEstable;
 
   auto mostrarEstado = [](int estado) {
     if (estado == PULSADOR_ACTIVO) {
-      escribirLinea(0, "ENSAYO BLOQUEADO");
-      escribirLinea(1, "FALTA VALIDAR");
-      escribirLinea(2, "SENSORES - POTENCIA OFF");
-      Serial.println("HOMBRE MUERTO: PULSADO - ENSAYO BLOQUEADO");
+      activarRelesCarga(true);
+      escribirLinea(0, "MODO MANUAL");
+      escribirLinea(1, "CARGA ACTIVADA");
+      escribirLinea(2, "R1 + R2: ON");
+      Serial.println("MANUAL: R1=ON R2=ON");
     } else {
+      activarRelesCarga(false);
       escribirLinea(0, "MODO MANUAL");
       escribirLinea(1, "MANTENER PULSADOR");
-      escribirLinea(2, "GPIO13: LIBERADO");
-      Serial.println("HOMBRE MUERTO: LIBERADO");
+      escribirLinea(2, "CARGA DESCONECTADA");
+      Serial.println("MANUAL: R1=OFF R2=OFF");
     }
     escribirLinea(3, "SW: VOLVER");
   };
 
-  // Mostrar el estado inicial sin esperar a que haya un cambio.
   mostrarEstado(estadoEstable);
-
   while (true) {
     atenderServidorWeb();
 
@@ -246,38 +269,90 @@ static void esperarPulsadorManual() {
       instanteCambio = millis();
     }
 
-    // Aceptar el nuevo estado solo despues de 35 ms estables.
     if (lectura != estadoEstable &&
         (millis() - instanteCambio) >= 35UL) {
       estadoEstable = lectura;
       mostrarEstado(estadoEstable);
     }
 
-    // El joystick SW permite salir aunque el pulsador este presionado.
-    if (digitalRead(PIN_SW) == LOW) {
-      delay(35);
-      if (digitalRead(PIN_SW) == LOW) {
-        while (digitalRead(PIN_SW) == LOW) {
-          atenderServidorWeb();
-          delay(5);
-        }
-        delay(120);
-        return;
-      }
+    if (solicitarParadaPorJoystick()) {
+      activarRelesCarga(false);
+      return;
     }
-
-    delay(5);
+    delay(3);
   }
 }
 
-static void mostrarBloqueoEnsayo(byte modo) {
-  if (modo == 1) {
-    esperarPulsadorManual();
+// CICLICO: conmuta R1 y R2 siguiendo los tiempos ON/OFF configurados.
+static void ejecutarCiclico() {
+  const uint32_t total = cfgEnsayo[2].tiempoTotal;
+  const uint32_t tiempoOn = cfgEnsayo[2].tiempoOn;
+  const uint32_t tiempoOff = cfgEnsayo[2].tiempoOff;
+  const uint32_t ciclo = tiempoOn + tiempoOff;
+
+  if (total == 0 || ciclo == 0 || tiempoOn == 0) {
+    activarRelesCarga(false);
+    mensaje("CONFIGURAR CICLICO", "TIEMPOS ON/OFF");
     return;
   }
 
-  mensaje("ENSAYO BLOQUEADO", "FALTA VALIDAR SENSORES");
-  mensaje("POTENCIA DESACTIVADA", "SIN CARGA / MOSFET");
+  const unsigned long inicio = millis();
+  unsigned long ultimaPantalla = 0;
+  while ((millis() - inicio) < (unsigned long)total * 1000UL) {
+    atenderServidorWeb();
+    const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
+    const bool faseON = (transcurrido % ciclo) < tiempoOn;
+    activarRelesCarga(faseON);
+
+    if (millis() - ultimaPantalla >= 250UL) {
+      ultimaPantalla = millis();
+      escribirLinea(0, "MODO CICLICO");
+      escribirLinea(1, faseON ? "CARGA ACTIVADA" : "CARGA DESCONECTADA");
+      escribirLinea(2, String("TIEMPO: ") + formatoTiempo(transcurrido));
+      escribirLinea(3, "SW: DETENER");
+    }
+
+    if (solicitarParadaPorJoystick()) break;
+    delay(10);
+  }
+  activarRelesCarga(false);
+}
+
+// DIRECTO: mantiene R1 y R2 activos durante el tiempo configurado.
+static void ejecutarDirecto() {
+  const uint32_t total = cfgEnsayo[3].tiempoTotal;
+  if (total == 0) {
+    activarRelesCarga(false);
+    mensaje("CONFIGURAR DIRECTO", "TIEMPO TOTAL");
+    return;
+  }
+
+  const unsigned long inicio = millis();
+  unsigned long ultimaPantalla = 0;
+  activarRelesCarga(true);
+  while ((millis() - inicio) < (unsigned long)total * 1000UL) {
+    atenderServidorWeb();
+
+    if (millis() - ultimaPantalla >= 250UL) {
+      ultimaPantalla = millis();
+      const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
+      escribirLinea(0, "MODO DIRECTO");
+      escribirLinea(1, "CARGA ACTIVADA");
+      escribirLinea(2, String("TIEMPO: ") + formatoTiempo(transcurrido));
+      escribirLinea(3, "SW: DETENER");
+    }
+
+    if (solicitarParadaPorJoystick()) break;
+    delay(10);
+  }
+  activarRelesCarga(false);
+}
+
+static void mostrarBloqueoEnsayo(byte modo) {
+  (void)modo;
+  activarRelesCarga(false);
+  mensaje("AUTOMATICO BLOQUEADO", "FALTA VALIDAR SENSORES");
+  mensaje("POTENCIA DESACTIVADA", "SIN CARGA CONECTADA");
 }
 
 void menuEnsayos(byte modoInicial) {
@@ -299,11 +374,21 @@ void menuEnsayos(byte modoInicial) {
       continue;
     }
 
-    // Al solicitar INICIAR se aplican unicamente los reles de seleccion:
-    // R3 define AC/DC y R4 queda en rango alto. R1 y R2 permanecen OFF.
-    // El ensayo real sigue bloqueado hasta validar todos los sensores.
+    // Preparar seleccion AC/DC y rango. R1/R2 se activan solo dentro
+    // del modo elegido y vuelven a HIGH al salir o detenerse.
     prepararRelesModo();
-    mostrarBloqueoEnsayo(modo);
+
+    if (modo == 0) {
+      // AUTOMATICO sigue bloqueado hasta validar sensores.
+      mostrarBloqueoEnsayo(modo);
+    } else if (modo == 1) {
+      esperarPulsadorManual();
+    } else if (modo == 2) {
+      ejecutarCiclico();
+    } else if (modo == 3) {
+      ejecutarDirecto();
+    }
+
     detenerRelesSeguro();
   }
 }
