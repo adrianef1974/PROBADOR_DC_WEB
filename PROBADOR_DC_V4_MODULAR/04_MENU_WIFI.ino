@@ -238,15 +238,104 @@ static void menuRedesGuardadas() {
   }
 }
 
+
+static bool wifiConectarGuardadas() {
+  if (wifiCantidadGuardadas() == 0) {
+    if (lcdOK) lcd->clear();
+    escribirLinea(0, "WIFI SIN CONFIGURAR");
+    escribirLinea(1, "GUARDE UNA RED");
+    delay(1800);
+    return false;
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.disconnect(false, false);
+  delay(200);
+
+  if (lcdOK) lcd->clear();
+  escribirLinea(0, "BUSCANDO RED WIFI");
+  escribirLinea(1, "REDES GUARDADAS");
+
+  int total = WiFi.scanNetworks();
+  if (total <= 0) {
+    if (lcdOK) lcd->clear();
+    escribirLinea(0, "NO HAY REDES");
+    escribirLinea(1, "WIFI DISPONIBLES");
+    WiFi.scanDelete();
+    delay(1800);
+    return false;
+  }
+
+  // El escaneo ESP32 ordena normalmente por señal; se prueban primero
+  // las redes guardadas que aparecen disponibles con mejor señal.
+  for (int red = 0; red < total; red++) {
+    String ssidDetectado = WiFi.SSID(red);
+
+    for (byte i = 0; i < WIFI_MAX_GUARDADAS; i++) {
+      String ssidGuardado = wifiLeerSSID(i);
+      if (ssidGuardado.length() == 0 || ssidGuardado != ssidDetectado) continue;
+
+      String clave = wifiLeerClave(i);
+      if (lcdOK) lcd->clear();
+      escribirLinea(0, "CONECTANDO WIFI");
+      String nombre = ssidGuardado;
+      if (nombre.length() > 20) nombre = nombre.substring(0, 20);
+      escribirLinea(1, nombre);
+
+      WiFi.begin(ssidGuardado.c_str(), clave.c_str());
+      unsigned long inicio = millis();
+
+      while (WiFi.status() != WL_CONNECTED && millis() - inicio < 12000) {
+        delay(200);
+      }
+
+      if (WiFi.status() == WL_CONNECTED) {
+        if (lcdOK) lcd->clear();
+        escribirLinea(0, "WIFI CONECTADO");
+        escribirLinea(1, nombre);
+        escribirLinea(2, WiFi.localIP().toString());
+        WiFi.scanDelete();
+        delay(2200);
+        return true;
+      }
+
+      WiFi.disconnect(false, false);
+      delay(250);
+    }
+  }
+
+  WiFi.scanDelete();
+  if (lcdOK) lcd->clear();
+  escribirLinea(0, "SIN CONEXION WIFI");
+  escribirLinea(1, "REVISAR CLAVES");
+  escribirLinea(2, "O AP EMERGENCIA");
+  delay(2200);
+  return false;
+}
+
+static void wifiMostrarEstado() {
+  if (WiFi.status() == WL_CONNECTED) {
+    String nombre = WiFi.SSID();
+    String ip = WiFi.localIP().toString();
+    mensaje("WIFI CONECTADO", nombre.c_str());
+    mensaje("DIRECCION IP", ip.c_str());
+  } else {
+    mensaje("WIFI DESCONECTADO", "SIN DIRECCION IP");
+  }
+}
+
 void menuWifi() {
   const char* const op[] = {
     "ESCANEAR REDES",
     "REDES GUARDADAS",
+    "CONECTAR REDES",
+    "ESTADO WIFI",
     "MODO AP EMERGENCIA",
     "VOLVER"
   };
 
-  int n = menuLista("WIFI", op, 4);
+  int n = menuLista("WIFI", op, 6);
 
   if (n == 0) {
     WiFi.mode(WIFI_STA);
@@ -277,6 +366,12 @@ void menuWifi() {
     menuRedesGuardadas();
 
   } else if (n == 2) {
+    wifiConectarGuardadas();
+
+  } else if (n == 3) {
+    wifiMostrarEstado();
+
+  } else if (n == 4) {
     mensaje("MODO AP EMERGENCIA", "PENDIENTE");
   }
 }
