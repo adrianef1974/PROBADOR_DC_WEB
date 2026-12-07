@@ -239,7 +239,7 @@ static void menuRedesGuardadas() {
 }
 
 
-static bool wifiConectarGuardadas() {
+bool wifiConectarGuardadas() {
   if (wifiCantidadGuardadas() == 0) {
     if (lcdOK) lcd->clear();
     escribirLinea(0, "WIFI SIN CONFIGURAR");
