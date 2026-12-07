@@ -1,4 +1,5 @@
 #include <Preferences.h>
+#include <string.h>
 
 static const byte WIFI_MAX_GUARDADAS = 5;
 static Preferences wifiPrefs;
@@ -177,7 +178,8 @@ static bool wifiIngresarClave(String& clave) {
       unsigned long duracion = millis() - inicioPulsacion;
 
       if (duracion >= 900) {
-        if (clave.length() < 8 || clave.length() > 63) {
+        // Se admite clave vacia para redes abiertas.
+        if (clave.length() > 0 && (clave.length() < 8 || clave.length() > 63)) {
           mensaje("CLAVE INVALIDA", "USE 8 A 63");
           if (lcdOK) lcd->clear();
           escribirLinea(0, "CLAVE WIFI VISIBLE");
@@ -315,14 +317,21 @@ bool wifiConectarGuardadas() {
 }
 
 static void wifiMostrarEstado() {
+  if (lcdOK) lcd->clear();
+
   if (WiFi.status() == WL_CONNECTED) {
-    String nombre = WiFi.SSID();
-    String ip = WiFi.localIP().toString();
-    mensaje("WIFI CONECTADO", nombre.c_str());
-    mensaje("DIRECCION IP", ip.c_str());
+    escribirLinea(0, "WIFI CONECTADO");
+    escribirLinea(1, WiFi.SSID());
+    escribirLinea(2, WiFi.localIP().toString());
   } else {
-    mensaje("WIFI DESCONECTADO", "SIN DIRECCION IP");
+    escribirLinea(0, "WIFI DESCONECTADO");
+    escribirLinea(1, "SIN DIRECCION IP");
   }
+
+  escribirLinea(3, "SW: VOLVER");
+  while (digitalRead(PIN_SW) == LOW) delay(10);
+  while (digitalRead(PIN_SW) == HIGH) delay(10);
+  delay(180);
 }
 
 void menuWifi() {
@@ -351,12 +360,21 @@ void menuWifi() {
       if (elegida >= 0) {
         String ssid = WiFi.SSID(elegida);
         String clave;
-        if (wifiIngresarClave(clave)) {
-          if (wifiGuardarDatos(ssid, clave)) {
-            mensaje("RED GUARDADA", ssid.c_str());
-          } else {
-            mensaje("MEMORIA COMPLETA", "ELIMINE UNA RED");
+        bool redAbierta = (WiFi.encryptionType(elegida) == WIFI_AUTH_OPEN);
+
+        if (redAbierta) {
+          clave = "";
+        } else {
+          if (!wifiIngresarClave(clave)) {
+            WiFi.scanDelete();
+            return;
           }
+        }
+
+        if (wifiGuardarDatos(ssid, clave)) {
+          mensaje("RED GUARDADA", ssid.c_str());
+        } else {
+          mensaje("MEMORIA COMPLETA", "ELIMINE UNA RED");
         }
       }
     }
