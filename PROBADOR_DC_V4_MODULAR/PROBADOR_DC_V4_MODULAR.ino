@@ -12,6 +12,7 @@
 
 const int PIN_SDA = 21, PIN_SCL = 22;
 const int PIN_VRX = 34, PIN_VRY = 35, PIN_SW = 32;
+const int PIN_PULSADOR_HOMBRE_MUERTO = 13; // NA a GND, INPUT_PULLUP, activo LOW.
 const int PIN_SD_CS = 4, PIN_SD_SCK = 18, PIN_SD_MISO = 19, PIN_SD_MOSI = 23;
 const int PIN_RELE_1 = 16, PIN_RELE_2 = 17, PIN_RELE_3 = 26, PIN_RELE_4 = 27;
 const int RELES_OFF = HIGH; // Modulo de reles activo en LOW.
@@ -41,11 +42,16 @@ void menuInfo();
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_RELE_1, OUTPUT); pinMode(PIN_RELE_2, OUTPUT);
-  pinMode(PIN_RELE_3, OUTPUT); pinMode(PIN_RELE_4, OUTPUT);
-  digitalWrite(PIN_RELE_1, RELES_OFF); digitalWrite(PIN_RELE_2, RELES_OFF);
-  digitalWrite(PIN_RELE_3, RELES_OFF); digitalWrite(PIN_RELE_4, RELES_OFF);
+
+  // Escribir primero el nivel inactivo y luego habilitar la salida:
+  // evita un pulso LOW accidental en modulos de rele activo LOW.
+  digitalWrite(PIN_RELE_1, RELES_OFF); pinMode(PIN_RELE_1, OUTPUT);
+  digitalWrite(PIN_RELE_2, RELES_OFF); pinMode(PIN_RELE_2, OUTPUT);
+  digitalWrite(PIN_RELE_3, RELES_OFF); pinMode(PIN_RELE_3, OUTPUT);
+  digitalWrite(PIN_RELE_4, RELES_OFF); pinMode(PIN_RELE_4, OUTPUT);
+
   pinMode(PIN_SW, INPUT_PULLUP);
+  pinMode(PIN_PULSADOR_HOMBRE_MUERTO, INPUT_PULLUP);
   Wire.begin(PIN_SDA, PIN_SCL);
 
   byte direccionLCD = 0;
