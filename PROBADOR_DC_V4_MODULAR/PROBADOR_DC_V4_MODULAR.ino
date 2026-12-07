@@ -47,9 +47,13 @@ void setup() {
   Wire.begin(PIN_SDA, PIN_SCL);
 
   byte direccionLCD = 0;
-  for (byte a : {byte(0x27), byte(0x3F)}) {
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) { direccionLCD = a; break; }
+  const byte direccionesLCD[] = {0x27, 0x3F};
+  for (byte i = 0; i < 2; i++) {
+    Wire.beginTransmission(direccionesLCD[i]);
+    if (Wire.endTransmission() == 0) {
+      direccionLCD = direccionesLCD[i];
+      break;
+    }
   }
   if (direccionLCD) {
     lcd = new LiquidCrystal_I2C(direccionLCD, 20, 4);
