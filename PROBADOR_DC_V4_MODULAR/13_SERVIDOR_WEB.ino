@@ -7,6 +7,7 @@
 #include <WebServer.h>
 
 static WebServer servidorWeb(80);
+static bool servidorWebIniciado = false;
 
 static const char paginaWeb[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
@@ -243,6 +244,7 @@ void iniciarServidorWeb() {
   });
 
   servidorWeb.begin();
+  servidorWebIniciado = true;
 
   Serial.println("SERVIDOR WEB INICIADO");
   if (WiFi.status() == WL_CONNECTED) {
@@ -252,5 +254,7 @@ void iniciarServidorWeb() {
 }
 
 void atenderServidorWeb() {
-  servidorWeb.handleClient();
+  if (servidorWebIniciado) {
+    servidorWeb.handleClient();
+  }
 }
