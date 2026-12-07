@@ -2,7 +2,43 @@
 #include <string.h>
 
 static const byte WIFI_MAX_GUARDADAS = 5;
+static const char WIFI_AP_SSID[] = "PROBADOR_DC_V4";
+static const char WIFI_AP_CLAVE[] = "12345678";
 static Preferences wifiPrefs;
+
+static bool wifiIniciarAPEmergencia() {
+  // Mantiene la posibilidad de usar STA y levanta el punto de acceso local.
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.setSleep(false);
+
+  bool iniciado = WiFi.softAP(WIFI_AP_SSID, WIFI_AP_CLAVE);
+  delay(300);
+
+  if (!iniciado) {
+    Serial.println("ERROR: NO SE PUDO INICIAR AP DE EMERGENCIA");
+    mensaje("ERROR AL INICIAR AP", "REINTENTE");
+    return false;
+  }
+
+  IPAddress ipAP = WiFi.softAPIP();
+  Serial.println("PUNTO DE ACCESO DE EMERGENCIA ACTIVO");
+  Serial.print("RED: "); Serial.println(WIFI_AP_SSID);
+  Serial.print("CLAVE: "); Serial.println(WIFI_AP_CLAVE);
+  Serial.print("PANEL WEB: http://"); Serial.println(ipAP);
+
+  if (lcdOK) lcd->clear();
+  escribirLinea(0, "AP EMERGENCIA ACTIVO");
+  escribirLinea(1, WIFI_AP_SSID);
+  escribirLinea(2, "CLAVE: 12345678");
+  escribirLinea(3, "IP: 192.168.4.1");
+  while (digitalRead(PIN_SW) == LOW) delay(10);
+  while (digitalRead(PIN_SW) == HIGH) {
+    atenderServidorWeb();
+    delay(10);
+  }
+  delay(180);
+  return true;
+}
 
 static String wifiLeerSSID(byte indice) {
   wifiPrefs.begin("wifi_cfg", true);
@@ -390,6 +426,6 @@ void menuWifi() {
     wifiMostrarEstado();
 
   } else if (n == 4) {
-    mensaje("MODO AP EMERGENCIA", "PENDIENTE");
+    wifiIniciarAPEmergencia();
   }
 }
