@@ -210,38 +210,50 @@ static void configurarModo(byte modo) {
   }
 }
 
-// Espera el pulsador de hombre muerto mostrando su estado en tiempo real.
-// Esta funcion SOLO valida la entrada: nunca inicia un ensayo ni activa salidas.
+// Lectura continua y antirrebote del pulsador hombre muerto.
+// Solo informa el estado: NO inicia ensayos ni activa potencia.
 static void esperarPulsadorManual() {
-  int ultimoEstado = -1;
+  pinMode(PIN_PULSADOR_MANUAL, INPUT_PULLUP);
+
+  int ultimaLectura = digitalRead(PIN_PULSADOR_MANUAL);
+  int estadoEstable = ultimaLectura;
+  unsigned long instanteCambio = millis();
+
+  auto mostrarEstado = [](int estado) {
+    if (estado == PULSADOR_ACTIVO) {
+      escribirLinea(0, "ENSAYO BLOQUEADO");
+      escribirLinea(1, "FALTA VALIDAR");
+      escribirLinea(2, "SENSORES - POTENCIA OFF");
+      Serial.println("HOMBRE MUERTO: PULSADO - ENSAYO BLOQUEADO");
+    } else {
+      escribirLinea(0, "MODO MANUAL");
+      escribirLinea(1, "MANTENER PULSADOR");
+      escribirLinea(2, "GPIO13: LIBERADO");
+      Serial.println("HOMBRE MUERTO: LIBERADO");
+    }
+    escribirLinea(3, "SW: VOLVER");
+  };
+
+  // Mostrar el estado inicial sin esperar a que haya un cambio.
+  mostrarEstado(estadoEstable);
+
   while (true) {
     atenderServidorWeb();
 
     int lectura = digitalRead(PIN_PULSADOR_MANUAL);
-    // Antirrebote sencillo: aceptar el cambio solo si permanece estable.
-    delay(25);
-    if (lectura != digitalRead(PIN_PULSADOR_MANUAL)) {
-      delay(5);
-      continue;
+    if (lectura != ultimaLectura) {
+      ultimaLectura = lectura;
+      instanteCambio = millis();
     }
 
-    int estado = (lectura == PULSADOR_ACTIVO) ? 1 : 0;
-    if (estado != ultimoEstado) {
-      if (estado == 1) {
-        escribirLinea(0, "ENSAYO BLOQUEADO");
-        escribirLinea(1, "FALTA VALIDAR");
-        escribirLinea(2, "SENSORES - POTENCIA OFF");
-        escribirLinea(3, "SW: VOLVER");
-      } else {
-        escribirLinea(0, "MODO MANUAL");
-        escribirLinea(1, "MANTENER PULSADOR");
-        escribirLinea(2, "GPIO13: LIBERADO");
-        escribirLinea(3, "SW: VOLVER");
-      }
-      ultimoEstado = estado;
+    // Aceptar el nuevo estado solo despues de 35 ms estables.
+    if (lectura != estadoEstable &&
+        (millis() - instanteCambio) >= 35UL) {
+      estadoEstable = lectura;
+      mostrarEstado(estadoEstable);
     }
 
-    // El joystick cancela y vuelve al menu, independientemente del pulsador.
+    // El joystick SW permite salir aunque el pulsador este presionado.
     if (digitalRead(PIN_SW) == LOW) {
       delay(35);
       if (digitalRead(PIN_SW) == LOW) {
@@ -253,7 +265,8 @@ static void esperarPulsadorManual() {
         return;
       }
     }
-    delay(10);
+
+    delay(5);
   }
 }
 
