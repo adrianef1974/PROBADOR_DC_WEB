@@ -27,6 +27,7 @@ void menuPrincipal();
 void menuSeleccionACDC();
 void menuEnsayos();
 void menuWifi();
+void wifiConectarGuardadas();
 void menuConfiguracion();
 void menuCalibracion();
 void menuGPIO();
@@ -60,6 +61,7 @@ void setup() {
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
 
   mensaje("PROBADOR DC V4", "BASE MODULAR");
+  wifiConectarGuardadas();
   delay(900);
 }
 
