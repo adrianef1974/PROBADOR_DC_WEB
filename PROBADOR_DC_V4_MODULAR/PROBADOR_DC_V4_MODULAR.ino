@@ -45,9 +45,17 @@ void menuInfo();
 // durante la inicializacion del firmware.
 static void inicializarRelesApagados() {
   const int pines[] = {PIN_RELE_1, PIN_RELE_2, PIN_RELE_3, PIN_RELE_4};
+
+  // Primero colocar pull-up en TODAS las entradas, antes de habilitar salidas.
   for (byte i = 0; i < 4; i++) {
     pinMode(pines[i], INPUT_PULLUP);
-    digitalWrite(pines[i], HIGH);
+  }
+  // Preparar el nivel inactivo en los cuatro latches de salida.
+  for (byte i = 0; i < 4; i++) {
+    digitalWrite(pines[i], RELES_OFF);
+  }
+  // Habilitar las cuatro salidas ya preparadas en HIGH (rele apagado).
+  for (byte i = 0; i < 4; i++) {
     pinMode(pines[i], OUTPUT);
     digitalWrite(pines[i], RELES_OFF);
   }
