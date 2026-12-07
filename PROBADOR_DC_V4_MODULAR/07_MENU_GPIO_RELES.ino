@@ -29,7 +29,8 @@ static void probarReleIndividual(byte numero) {
   digitalWrite(pines[numero - 1], RELES_OFF);
   apagarTodosLosReles();
 
-  mensaje("RELE " + String(numero).c_str(), "PULSO COMPLETADO");
+  String resultado = "RELE " + String(numero);
+  mensaje(resultado.c_str(), "PULSO COMPLETADO");
 }
 
 void menuGPIO() {
