@@ -61,6 +61,36 @@ static void inicializarRelesApagados() {
   }
 }
 
+// Mapa funcional confirmado:
+// R1 = puente de lampara serie; R2 = conexion de carga;
+// R3 = seleccion AC/DC; R4 = rango AC.
+// Todos los reles son activos en LOW.
+// R3 en reposo (HIGH/NC) selecciona AC; activado (LOW/NO), DC.
+// R4 en reposo (HIGH/NC) selecciona rango AC alto.
+static void aplicarSeleccionMedicion() {
+  digitalWrite(PIN_RELE_1, RELES_OFF); // Nunca puentear la lampara en esta etapa.
+  digitalWrite(PIN_RELE_2, RELES_OFF); // Nunca conectar la carga en esta etapa.
+  digitalWrite(PIN_RELE_3, (tipoMedicion == "DC") ? LOW : HIGH);
+  digitalWrite(PIN_RELE_4, HIGH);     // Rango AC alto por defecto.
+}
+
+// Prepara solo la seleccion de medicion. Las etapas de potencia quedan aisladas.
+static void prepararRelesModo() {
+  digitalWrite(PIN_RELE_1, RELES_OFF);
+  digitalWrite(PIN_RELE_2, RELES_OFF);
+  aplicarSeleccionMedicion();
+}
+
+// Parada segura acordada: carga desconectada, lampara serie insertada,
+// AC seleccionado y rango AC alto. No se activa ninguna etapa de potencia.
+static void detenerRelesSeguro() {
+  digitalWrite(PIN_RELE_2, RELES_OFF);
+  digitalWrite(PIN_RELE_1, RELES_OFF);
+  digitalWrite(PIN_RELE_3, HIGH); // AC en reposo (contacto NC).
+  digitalWrite(PIN_RELE_4, HIGH); // Rango AC alto (contacto NC).
+  tipoMedicion = "AC";
+}
+
 void setup() {
   // Esta es la primera operacion del firmware: no ejecutar pruebas de reles
   // ni activar salidas automaticamente durante el arranque.
