@@ -27,7 +27,7 @@ void menuPrincipal();
 void menuSeleccionACDC();
 void menuEnsayos();
 void menuWifi();
-void wifiConectarGuardadas();
+bool wifiConectarGuardadas();
 void menuConfiguracion();
 void menuCalibracion();
 void menuGPIO();
