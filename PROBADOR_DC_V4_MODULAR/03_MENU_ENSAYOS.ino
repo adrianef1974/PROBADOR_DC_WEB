@@ -8,7 +8,7 @@
 
 #include <Preferences.h>
 
-static const int PIN_PULSADOR_MANUAL = -1; // PENDIENTE: asignar GPIO validado.
+static const int PIN_PULSADOR_MANUAL = 13; // GPIO13: pulsador NA a GND, INPUT_PULLUP.
 static const int PULSADOR_ACTIVO = LOW;
 
 struct ConfigModoEnsayo {
@@ -211,8 +211,8 @@ static void configurarModo(byte modo) {
 }
 
 static void mostrarBloqueoEnsayo(byte modo) {
-  if (modo == 1 && PIN_PULSADOR_MANUAL < 0) {
-    mensaje("MODO MANUAL", "FALTA GPIO PULSADOR");
+  if (modo == 1 && digitalRead(PIN_PULSADOR_MANUAL) != PULSADOR_ACTIVO) {
+    mensaje("MODO MANUAL", "MANTENER PULSADOR");
     return;
   }
   mensaje("ENSAYO BLOQUEADO", "FALTA VALIDAR SENSORES");
