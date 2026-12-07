@@ -25,7 +25,7 @@ int menuLista(const char* titulo, const char* const opciones[], int cantidad);
 void mensaje(const char* linea1, const char* linea2 = "");
 void menuPrincipal();
 void menuSeleccionACDC();
-void menuEnsayos();
+void menuEnsayos(byte modoInicial);
 void menuWifi();
 bool wifiConectarGuardadas();
 void iniciarServidorWeb();
