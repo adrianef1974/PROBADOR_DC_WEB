@@ -40,16 +40,25 @@ void menuMemoria();
 void menuRestaurar();
 void menuInfo();
 
+// Se habilita primero el pull-up y despues la salida en nivel inactivo.
+// Esto reduce la posibilidad de que una entrada activa LOW quede flotando
+// durante la inicializacion del firmware.
+static void inicializarRelesApagados() {
+  const int pines[] = {PIN_RELE_1, PIN_RELE_2, PIN_RELE_3, PIN_RELE_4};
+  for (byte i = 0; i < 4; i++) {
+    pinMode(pines[i], INPUT_PULLUP);
+    digitalWrite(pines[i], HIGH);
+    pinMode(pines[i], OUTPUT);
+    digitalWrite(pines[i], RELES_OFF);
+  }
+}
+
 void setup() {
+  // Esta es la primera operacion del firmware: no ejecutar pruebas de reles
+  // ni activar salidas automaticamente durante el arranque.
+  inicializarRelesApagados();
+
   Serial.begin(115200);
-
-  // Escribir primero el nivel inactivo y luego habilitar la salida:
-  // evita un pulso LOW accidental en modulos de rele activo LOW.
-  digitalWrite(PIN_RELE_1, RELES_OFF); pinMode(PIN_RELE_1, OUTPUT);
-  digitalWrite(PIN_RELE_2, RELES_OFF); pinMode(PIN_RELE_2, OUTPUT);
-  digitalWrite(PIN_RELE_3, RELES_OFF); pinMode(PIN_RELE_3, OUTPUT);
-  digitalWrite(PIN_RELE_4, RELES_OFF); pinMode(PIN_RELE_4, OUTPUT);
-
   pinMode(PIN_SW, INPUT_PULLUP);
   pinMode(PIN_PULSADOR_HOMBRE_MUERTO, INPUT_PULLUP);
   Wire.begin(PIN_SDA, PIN_SCL);
@@ -107,19 +116,15 @@ int menuLista(const char* titulo, const char* const opciones[], int cantidad) {
   int elegido = 0;
   bool redibujar = true;
 
-  // Se limpia una sola vez al entrar al menu.
   if (lcdOK) lcd->clear();
 
   while (true) {
     atenderServidorWeb();
 
-    // Dibujar solamente al entrar o cuando cambia la seleccion.
     if (redibujar) {
       if (lcdOK) {
         escribirLinea(0, titulo);
         int inicio = (elegido / 3) * 3;
-
-        // Se escriben siempre las tres filas para borrar restos de textos anteriores.
         for (int fila = 0; fila < 3; fila++) {
           int indice = inicio + fila;
           if (indice < cantidad) {
