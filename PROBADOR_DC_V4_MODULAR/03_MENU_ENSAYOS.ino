@@ -210,11 +210,59 @@ static void configurarModo(byte modo) {
   }
 }
 
+// Espera el pulsador de hombre muerto mostrando su estado en tiempo real.
+// Esta funcion SOLO valida la entrada: nunca inicia un ensayo ni activa salidas.
+static void esperarPulsadorManual() {
+  int ultimoEstado = -1;
+  while (true) {
+    atenderServidorWeb();
+
+    int lectura = digitalRead(PIN_PULSADOR_MANUAL);
+    // Antirrebote sencillo: aceptar el cambio solo si permanece estable.
+    delay(25);
+    if (lectura != digitalRead(PIN_PULSADOR_MANUAL)) {
+      delay(5);
+      continue;
+    }
+
+    int estado = (lectura == PULSADOR_ACTIVO) ? 1 : 0;
+    if (estado != ultimoEstado) {
+      if (estado == 1) {
+        escribirLinea(0, "ENSAYO BLOQUEADO");
+        escribirLinea(1, "FALTA VALIDAR");
+        escribirLinea(2, "SENSORES - POTENCIA OFF");
+        escribirLinea(3, "SW: VOLVER");
+      } else {
+        escribirLinea(0, "MODO MANUAL");
+        escribirLinea(1, "MANTENER PULSADOR");
+        escribirLinea(2, "GPIO13: LIBERADO");
+        escribirLinea(3, "SW: VOLVER");
+      }
+      ultimoEstado = estado;
+    }
+
+    // El joystick cancela y vuelve al menu, independientemente del pulsador.
+    if (digitalRead(PIN_SW) == LOW) {
+      delay(35);
+      if (digitalRead(PIN_SW) == LOW) {
+        while (digitalRead(PIN_SW) == LOW) {
+          atenderServidorWeb();
+          delay(5);
+        }
+        delay(120);
+        return;
+      }
+    }
+    delay(10);
+  }
+}
+
 static void mostrarBloqueoEnsayo(byte modo) {
-  if (modo == 1 && digitalRead(PIN_PULSADOR_MANUAL) != PULSADOR_ACTIVO) {
-    mensaje("MODO MANUAL", "MANTENER PULSADOR");
+  if (modo == 1) {
+    esperarPulsadorManual();
     return;
   }
+
   mensaje("ENSAYO BLOQUEADO", "FALTA VALIDAR SENSORES");
   mensaje("POTENCIA DESACTIVADA", "SIN CARGA / MOSFET");
 }
