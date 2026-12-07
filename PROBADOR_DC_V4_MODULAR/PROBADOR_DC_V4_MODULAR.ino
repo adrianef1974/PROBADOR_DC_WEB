@@ -122,10 +122,21 @@ void setup() {
   mensaje("PROBADOR DC V4", "BASE MODULAR");
   wifiConectarGuardadas();
   iniciarServidorWeb();
+
+  // Reafirmar el estado seguro DESPUES de inicializar LCD, SD y Wi-Fi.
+  // R1 y R2 siempre quedan apagados; R3=AC y R4=rango alto.
+  detenerRelesSeguro();
+  Serial.println("SEGURIDAD: R1=OFF R2=OFF R3=AC R4=RANGO ALTO");
+
   delay(900);
 }
 
 void loop() {
+  // Interbloqueo permanente de las dos salidas de potencia.
+  // Ningun modo de interfaz puede conectar la carga ni puentear la lampara.
+  digitalWrite(PIN_RELE_1, RELES_OFF);
+  digitalWrite(PIN_RELE_2, RELES_OFF);
+
   atenderServidorWeb();
   menuPrincipal();
 }
