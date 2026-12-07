@@ -132,11 +132,9 @@ void setup() {
 }
 
 void loop() {
-  // Interbloqueo permanente de las dos salidas de potencia.
-  // Ningun modo de interfaz puede conectar la carga ni puentear la lampara.
-  digitalWrite(PIN_RELE_1, RELES_OFF);
-  digitalWrite(PIN_RELE_2, RELES_OFF);
-
+  // R1 y R2 se mantienen apagados en los menus.
+  // Solo los modos MANUAL, CICLICO y DIRECTO pueden activarlos
+  // durante la prueba LOGICA, sin potencia ni carga conectadas.
   atenderServidorWeb();
   menuPrincipal();
 }
