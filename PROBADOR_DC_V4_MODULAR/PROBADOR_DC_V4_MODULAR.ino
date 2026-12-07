@@ -28,6 +28,8 @@ void menuSeleccionACDC();
 void menuEnsayos();
 void menuWifi();
 bool wifiConectarGuardadas();
+void iniciarServidorWeb();
+void atenderServidorWeb();
 void menuConfiguracion();
 void menuCalibracion();
 void menuGPIO();
@@ -66,10 +68,14 @@ void setup() {
 
   mensaje("PROBADOR DC V4", "BASE MODULAR");
   wifiConectarGuardadas();
+  iniciarServidorWeb();
   delay(900);
 }
 
-void loop() { menuPrincipal(); }
+void loop() {
+  atenderServidorWeb();
+  menuPrincipal();
+}
 
 void escribirLinea(byte fila, const String& texto) {
   if (!lcdOK) { Serial.println(texto); return; }
@@ -99,6 +105,8 @@ int menuLista(const char* titulo, const char* const opciones[], int cantidad) {
   if (lcdOK) lcd->clear();
 
   while (true) {
+    atenderServidorWeb();
+
     // Dibujar solamente al entrar o cuando cambia la seleccion.
     if (redibujar) {
       if (lcdOK) {
