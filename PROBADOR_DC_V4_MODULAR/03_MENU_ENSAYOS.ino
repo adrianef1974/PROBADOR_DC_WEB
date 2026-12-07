@@ -277,11 +277,20 @@ void menuEnsayos(byte modoInicial) {
     String titulo = "MODO " + String(nombresModo[modo]);
     int n = menuLista(titulo.c_str(), op, 3);
 
-    if (n == 2) return;
+    if (n == 2) {
+      detenerRelesSeguro();
+      return;
+    }
     if (n == 1) {
       configurarModo(modo);
       continue;
     }
+
+    // Al solicitar INICIAR se aplican unicamente los reles de seleccion:
+    // R3 define AC/DC y R4 queda en rango alto. R1 y R2 permanecen OFF.
+    // El ensayo real sigue bloqueado hasta validar todos los sensores.
+    prepararRelesModo();
     mostrarBloqueoEnsayo(modo);
+    detenerRelesSeguro();
   }
 }
