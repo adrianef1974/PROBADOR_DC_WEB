@@ -29,7 +29,7 @@ static Preferences prefsEnsayo;
 // Corriente y temperatura permanecen NO DISPONIBLE hasta validar sensores.
 static String archivoEnsayoSD = "";
 static String modoArchivoSD = "";
-static String modoActualWeb = "SIN ENSAYO";
+String modoActualWeb = "SIN ENSAYO";
 
 static String carpetaModoSD(const String& modo) {
   if (modo == "AUTOMATICO") return "/REGISTROS/AUTOMATICO";
