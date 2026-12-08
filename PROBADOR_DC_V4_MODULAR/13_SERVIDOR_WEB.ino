@@ -57,7 +57,7 @@ canvas{width:100%;height:145px;display:block;background:#0d161d;border-radius:6p
    <div class="folder" onclick="abrirCarpeta('DIRECTO')">📁 DIRECTO <span>›</span></div>
   </div>
   <div id="contenidoCarpeta" class="hidden">
-   <div class="actions"><button onclick="volverCarpetas()">← CARPETAS</button><button onclick="descargarTodos()">DESCARGAR ARCHIVOS</button><button class="danger" onclick="borrarTodos()">BORRAR CARPETA</button></div>
+   <div class="actions"><button onclick="volverCarpetas()">← CARPETAS</button><button class="danger" onclick="borrarTodos()">BORRAR CARPETA</button></div>
    <h3 id="tituloCarpeta"></h3><div id="lista"></div>
   </div>
  </div>
@@ -72,7 +72,7 @@ async function abrirCarpeta(m){carpetaActual=m;document.getElementById('carpetas
 function volverCarpetas(){document.getElementById('carpetas').classList.remove('hidden');document.getElementById('contenidoCarpeta').classList.add('hidden')}
 async function cargarLista(){let box=document.getElementById('lista');box.innerHTML='Cargando...';try{let r=await fetch('/api/registros?modo='+encodeURIComponent(carpetaActual));let d=await r.json();if(!d.archivos||!d.archivos.length){box.innerHTML='<div class="empty">No hay registros guardados</div>';return}box.innerHTML='';d.archivos.forEach(n=>{let row=document.createElement('div');row.className='file';let name=document.createElement('span');name.textContent=n.nombre+' ('+n.bytes+' bytes)';let actions=document.createElement('div');actions.className='actions';let dl=document.createElement('button');dl.textContent='DESCARGAR';dl.onclick=()=>location.href='/descargar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n.nombre);let del=document.createElement('button');del.textContent='BORRAR';del.className='danger';del.onclick=()=>borrarArchivo(n.nombre);actions.append(dl,del);row.append(name,actions);box.append(row)})}catch(e){box.textContent='Error leyendo la microSD'}}
 async function borrarArchivo(n){if(!confirm('¿Borrar '+n+'?'))return;let r=await fetch('/api/borrar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar el archivo')}
-function descargarTodos(){alert('Se descargan los archivos individualmente desde la lista.')}
+
 async function borrarTodos(){if(!confirm('¿Borrar TODOS los registros de '+carpetaActual+'? Esta acción no se puede deshacer.'))return;let r=await fetch('/api/borrar-todos?modo='+encodeURIComponent(carpetaActual),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar la carpeta')}
 window.addEventListener('resize',dibujar);actualizar();setInterval(actualizar,1000);
 </script></body></html>
