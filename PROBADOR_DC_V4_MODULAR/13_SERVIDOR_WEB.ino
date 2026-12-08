@@ -28,7 +28,6 @@ button.sel{background:#087f8c;border-color:#16b8c5}main{max-width:900px;margin:a
 .metric{background:#101c25;border-radius:7px;padding:15px;min-width:0}
 small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bold;margin-top:8px;overflow-wrap:anywhere}
 .unit{font-size:15px;color:#9db0bc}.cyan{color:#56d7e8}.green{color:#68e0a3}
-canvas{width:100%;height:145px;display:block;background:#0d161d;border-radius:6px}
 .folder{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px;background:#101c25;border-radius:7px;margin:8px 0;cursor:pointer}
 .file{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #2b414e;padding:12px 2px;flex-wrap:wrap}
 .file button{padding:8px 10px}.danger{border-color:#9d4545;color:#ffaaaa}.hidden{display:none}
@@ -45,7 +44,6 @@ canvas{width:100%;height:145px;display:block;background:#0d161d;border-radius:6p
   <div class="panel metric"><small>CORRIENTE</small><div class="value cyan" id="corriente">NO DISP.</div><span class="unit">A</span></div>
   <div class="panel metric"><small>TEMPERATURA</small><div class="value" id="temperatura">NO DISP.</div><span class="unit">°C</span></div>
  </div>
- <div class="panel"><small>GRÁFICA DE TENSIÓN</small><canvas id="grafico"></canvas></div>
  <p class="muted" id="actualizacion">Esperando mediciones...</p>
 </section>
 <section id="registros" class="hidden">
@@ -64,17 +62,16 @@ canvas{width:100%;height:145px;display:block;background:#0d161d;border-radius:6p
 </section>
 </main>
 <script>
-let carpetaActual='',puntos=[],ultimoValor=null;
+let carpetaActual='';
 function pagina(p){document.getElementById('monitor').classList.toggle('hidden',p!=='monitor');document.getElementById('registros').classList.toggle('hidden',p!=='registros');document.getElementById('btnMonitor').classList.toggle('sel',p==='monitor');document.getElementById('btnRegistros').classList.toggle('sel',p==='registros');}
-function dibujar(){const c=document.getElementById('grafico'),w=c.clientWidth||320,h=145,d=window.devicePixelRatio||1;c.width=w*d;c.height=h*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);x.strokeStyle='#29414d';for(let i=1;i<5;i++){x.beginPath();x.moveTo(5,h*i/5);x.lineTo(w-5,h*i/5);x.stroke()}if(puntos.length<2)return;let mn=Math.min(...puntos),mx=Math.max(...puntos);if(mx===mn){mx+=.5;mn-=.5}x.strokeStyle='#68e0a3';x.lineWidth=2;x.beginPath();puntos.forEach((v,i)=>{let px=5+i*(w-10)/(puntos.length-1),py=h-7-(v-mn)*(h-14)/(mx-mn);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()}
-async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent='NO DISP.';document.getElementById('temperatura').textContent='NO DISP.';if(d.tension!==null){puntos.push(Number(d.tension));if(puntos.length>60)puntos.shift();dibujar()}document.getElementById('actualizacion').textContent='Actualización en tiempo real';}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
+async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent='NO DISP.';document.getElementById('temperatura').textContent='NO DISP.';document.getElementById('actualizacion').textContent='Actualización en tiempo real';}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
 async function abrirCarpeta(m){carpetaActual=m;document.getElementById('carpetas').classList.add('hidden');document.getElementById('contenidoCarpeta').classList.remove('hidden');document.getElementById('tituloCarpeta').textContent=m;await cargarLista()}
 function volverCarpetas(){document.getElementById('carpetas').classList.remove('hidden');document.getElementById('contenidoCarpeta').classList.add('hidden')}
 async function cargarLista(){let box=document.getElementById('lista');box.innerHTML='Cargando...';try{let r=await fetch('/api/registros?modo='+encodeURIComponent(carpetaActual));let d=await r.json();if(!d.archivos||!d.archivos.length){box.innerHTML='<div class="empty">No hay registros guardados</div>';return}box.innerHTML='';d.archivos.forEach(n=>{let row=document.createElement('div');row.className='file';let name=document.createElement('span');name.textContent=n.nombre+' ('+n.bytes+' bytes)';let actions=document.createElement('div');actions.className='actions';let dl=document.createElement('button');dl.textContent='DESCARGAR';dl.onclick=()=>location.href='/descargar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n.nombre);let del=document.createElement('button');del.textContent='BORRAR';del.className='danger';del.onclick=()=>borrarArchivo(n.nombre);actions.append(dl,del);row.append(name,actions);box.append(row)})}catch(e){box.textContent='Error leyendo la microSD'}}
 async function borrarArchivo(n){if(!confirm('¿Borrar '+n+'?'))return;let r=await fetch('/api/borrar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar el archivo')}
 
 async function borrarTodos(){if(!confirm('¿Borrar TODOS los registros de '+carpetaActual+'? Esta acción no se puede deshacer.'))return;let r=await fetch('/api/borrar-todos?modo='+encodeURIComponent(carpetaActual),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar la carpeta')}
-window.addEventListener('resize',dibujar);actualizar();setInterval(actualizar,1000);
+actualizar();setInterval(actualizar,1000);
 </script></body></html>
 )rawliteral";
 
