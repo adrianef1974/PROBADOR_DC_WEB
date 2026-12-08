@@ -57,6 +57,7 @@ static void registrarSD(const String& modo, const String& evento,
   File archivo = SD.open(archivoEnsayoSD.c_str(), FILE_APPEND);
   if (!archivo) {
     Serial.println("MICROSD: ERROR ABRIENDO ARCHIVO DE ENSAYO");
+    sdOK = false;
     archivoEnsayoSD = "";
     modoArchivoSD = "";
     return;
