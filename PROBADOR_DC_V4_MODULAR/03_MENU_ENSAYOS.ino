@@ -47,7 +47,7 @@ static void registrarSD(const String& modo, const String& evento,
   String carpeta = carpetaModoSD(modo);
   if (carpeta.length() == 0) return;
   if (!SD.exists("/REGISTROS")) SD.mkdir("/REGISTROS");
-  if (!SD.exists(carpeta)) SD.mkdir(carpeta);
+  if (!SD.exists(carpeta.c_str())) SD.mkdir(carpeta.c_str());
 
   if (evento == "INICIO" || archivoEnsayoSD.length() == 0 || modoArchivoSD != modo) {
     archivoEnsayoSD = carpeta + "/ENSAYO_" + String(millis()) + ".csv";
