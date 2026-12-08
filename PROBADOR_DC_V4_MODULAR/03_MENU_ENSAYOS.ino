@@ -24,6 +24,53 @@ struct ConfigModoEnsayo {
 static ConfigModoEnsayo cfgEnsayo[4];
 static Preferences prefsEnsayo;
 
+// ================= REGISTRO AUTOMATICO EN MICROSD =================
+// Se crea /REGISTROS.CSV al primer evento registrado.
+// El tiempo es desde el arranque; no hay RTC/fecha calendario.
+// Corriente y temperatura quedan NO DISPONIBLE hasta validar sensores.
+static const char* ARCHIVO_REGISTROS_SD = "/REGISTROS.CSV";
+static bool cabeceraRegistroSDLista = false;
+
+static void registrarSD(const String& modo, const String& evento,
+                        const String& estadoCarga, uint32_t tiempoModoSeg,
+                        const String& detalle = "") {
+  if (!sdOK) return;
+
+  File archivo = SD.open(ARCHIVO_REGISTROS_SD, FILE_APPEND);
+  if (!archivo) {
+    Serial.println("MICROSD: ERROR ABRIENDO REGISTROS.CSV");
+    return;
+  }
+
+  if (!cabeceraRegistroSDLista || archivo.size() == 0) {
+    if (archivo.size() == 0) {
+      archivo.println("tiempo_arranque_ms,modo,evento,tipo_medicion,tension_V,corriente_A,temperatura_C,estado_carga,tiempo_modo_s,detalle");
+    }
+    cabeceraRegistroSDLista = true;
+  }
+
+  String tension = "NO DISPONIBLE";
+  if (tipoMedicion == "DC" && ina219OK) {
+    float v = ina219.getBusVoltage_V();
+    if (!isnan(v) && !isinf(v)) tension = String(v, 3);
+    else tension = "LECTURA_INVALIDA";
+  }
+
+  archivo.print(millis()); archivo.print(',');
+  archivo.print(modo); archivo.print(',');
+  archivo.print(evento); archivo.print(',');
+  archivo.print(tipoMedicion); archivo.print(',');
+  archivo.print(tension); archivo.print(',');
+  archivo.print("NO DISPONIBLE"); archivo.print(',');
+  archivo.print("NO DISPONIBLE"); archivo.print(',');
+  archivo.print(estadoCarga); archivo.print(',');
+  archivo.print(tiempoModoSeg); archivo.print(',');
+  archivo.println(detalle);
+  archivo.close();
+}
+// ==================================================================
+
+
 static const char* const nombresModo[] = {
   "AUTOMATICO", "MANUAL", "CICLICO", "DIRECTO"
 };
@@ -255,6 +302,7 @@ static void esperarPulsadorManual() {
   int ultimaLectura = digitalRead(PIN_PULSADOR_MANUAL);
   int estadoEstable = ultimaLectura;
   unsigned long instanteCambio = millis();
+  const unsigned long inicioManual = millis();
   unsigned long ultimaPantalla = 0;
   bool alternarInfo = false;
 
@@ -283,7 +331,7 @@ static void esperarPulsadorManual() {
         (millis() - instanteCambio) >= 35UL) {
       estadoEstable = lectura;
       activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
-      registrarSD("MANUAL", "CAMBIO_ESTADO", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - instanteCambio) / 1000UL, "PULSADOR");
+      registrarSD("MANUAL", "CAMBIO_ESTADO", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - inicioManual) / 1000UL, "PULSADOR");
       mostrarEstado(estadoEstable);
       Serial.println(estadoEstable == PULSADOR_ACTIVO
         ? "MANUAL: R1=ON R2=ON" : "MANUAL: R1=OFF R2=OFF");
@@ -293,7 +341,7 @@ static void esperarPulsadorManual() {
     if (millis() - ultimaPantalla >= 1000UL) {
       ultimaPantalla = millis();
       actualizarLineaTension();
-      registrarSD("MANUAL", "MUESTRA", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - instanteCambio) / 1000UL, "REGISTRO_PERIODICO_1S");
+      registrarSD("MANUAL", "MUESTRA", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - inicioManual) / 1000UL, "REGISTRO_PERIODICO_1S");
       alternarInfo = !alternarInfo;
       if (alternarInfo) {
         escribirLinea(2, "CORRIENTE: NO DISP.");
@@ -305,7 +353,7 @@ static void esperarPulsadorManual() {
 
     if (solicitarParadaPorJoystick()) {
       activarRelesCarga(false);
-      registrarSD("MANUAL", "FIN", "OFF", 0, "DETENIDO_POR_JOYSTICK");
+      registrarSD("MANUAL", "FIN", "OFF", (millis() - inicioManual) / 1000UL, "DETENIDO_POR_JOYSTICK");
       return;
     }
     delay(3);
