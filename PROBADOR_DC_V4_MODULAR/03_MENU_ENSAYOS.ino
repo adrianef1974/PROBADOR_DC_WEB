@@ -96,6 +96,37 @@ static void registrarSD(const String& modo, const String& evento,
     modoArchivoSD = "";
   }
 }
+// Crea la estructura de carpetas al arrancar, solo si SD.begin() fue correcto.
+void inicializarCarpetasRegistrosSD() {
+  if (!sdOK) {
+    Serial.println("MICROSD: NO DISPONIBLE");
+    return;
+  }
+
+  if (!SD.exists("/REGISTROS") && !SD.mkdir("/REGISTROS")) {
+    Serial.println("MICROSD: ERROR CREANDO /REGISTROS");
+    sdOK = false;
+    return;
+  }
+
+  const char* carpetas[] = {
+    "/REGISTROS/AUTOMATICO",
+    "/REGISTROS/MANUAL",
+    "/REGISTROS/CICLICO",
+    "/REGISTROS/DIRECTO"
+  };
+
+  for (byte i = 0; i < 4; i++) {
+    if (!SD.exists(carpetas[i]) && !SD.mkdir(carpetas[i])) {
+      Serial.print("MICROSD: ERROR CREANDO ");
+      Serial.println(carpetas[i]);
+      sdOK = false;
+      return;
+    }
+  }
+
+  Serial.println("MICROSD: CARPETAS DE REGISTROS LISTAS");
+}
 // ==================================================================
 
 
