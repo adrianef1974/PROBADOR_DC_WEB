@@ -30,6 +30,7 @@ void menuEnsayos(byte modoInicial);
 void menuWifi();
 bool wifiConectarGuardadas();
 void iniciarServidorWeb();
+void inicializarCarpetasRegistrosSD();
 void atenderServidorWeb();
 void menuConfiguracion();
 void menuCalibracion();
@@ -118,6 +119,7 @@ void setup() {
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
+  inicializarCarpetasRegistrosSD();
 
   mensaje("PROBADOR DC V4", "BASE MODULAR");
   wifiConectarGuardadas();
