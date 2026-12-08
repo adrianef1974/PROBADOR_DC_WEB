@@ -29,68 +29,6 @@ void menuSeleccionACDC();
 void menuEnsayos(byte modoInicial);
 void menuWifi();
 bool wifiConectarGuardadas();
-
-// ================= REGISTRO AUTOMATICO EN MICROSD =================
-// Archivo CSV unico: /REGISTROS.CSV
-// El tiempo se registra desde el arranque (no hay RTC/fecha calendario).
-// Sensores no validados se guardan como NO DISPONIBLE; nunca se simulan.
-static const char* ARCHIVO_REGISTROS_SD = "/REGISTROS.CSV";
-
-static void inicializarRegistroSD() {
-  if (!sdOK) {
-    Serial.println("MICROSD: NO DISPONIBLE");
-    return;
-  }
-
-  bool crearCabecera = !SD.exists(ARCHIVO_REGISTROS_SD);
-  File archivo = SD.open(ARCHIVO_REGISTROS_SD, FILE_APPEND);
-  if (!archivo) {
-    sdOK = false;
-    Serial.println("MICROSD: ERROR ABRIENDO REGISTROS.CSV");
-    return;
-  }
-
-  if (crearCabecera || archivo.size() == 0) {
-    archivo.println("tiempo_arranque_ms,modo,evento,tipo_medicion,tension_V,corriente_A,temperatura_C,estado_carga,tiempo_modo_s,detalle");
-  }
-  archivo.close();
-  Serial.println("MICROSD: REGISTRO LISTO");
-}
-
-static void registrarSD(const String& modo, const String& evento,
-                        const String& estadoCarga, uint32_t tiempoModoSeg,
-                        const String& detalle = "") {
-  if (!sdOK) return;
-
-  String tension = "NO DISPONIBLE";
-  if (tipoMedicion == "DC" && ina219OK) {
-    float v = ina219.getBusVoltage_V();
-    if (!isnan(v) && !isinf(v)) tension = String(v, 3);
-    else tension = "LECTURA_INVALIDA";
-  } else if (tipoMedicion == "AC") {
-    tension = "NO DISPONIBLE";
-  }
-
-  File archivo = SD.open(ARCHIVO_REGISTROS_SD, FILE_APPEND);
-  if (!archivo) {
-    Serial.println("MICROSD: ERROR DE ESCRITURA");
-    return;
-  }
-
-  archivo.print(millis()); archivo.print(',');
-  archivo.print(modo); archivo.print(',');
-  archivo.print(evento); archivo.print(',');
-  archivo.print(tipoMedicion); archivo.print(',');
-  archivo.print(tension); archivo.print(',');
-  archivo.print("NO DISPONIBLE"); archivo.print(',');
-  archivo.print("NO DISPONIBLE"); archivo.print(',');
-  archivo.print(estadoCarga); archivo.print(',');
-  archivo.print(tiempoModoSeg); archivo.print(',');
-  archivo.println(detalle);
-  archivo.close();
-}
-// ==================================================================
-
 void iniciarServidorWeb();
 void atenderServidorWeb();
 void menuConfiguracion();
@@ -180,7 +118,6 @@ void setup() {
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
-  inicializarRegistroSD();
 
   mensaje("PROBADOR DC V4", "BASE MODULAR");
   wifiConectarGuardadas();
