@@ -267,6 +267,7 @@ static void esperarPulsadorManual() {
     escribirLinea(3, "SW: VOLVER");
   };
 
+  activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
   mostrarEstado(estadoEstable);
   while (true) {
     atenderServidorWeb();
