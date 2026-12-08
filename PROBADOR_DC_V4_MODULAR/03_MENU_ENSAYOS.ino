@@ -268,6 +268,7 @@ static void esperarPulsadorManual() {
   };
 
   activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
+  registrarSD("MANUAL", "INICIO", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", 0, "MODO_HOMBRE_MUERTO");
   mostrarEstado(estadoEstable);
   while (true) {
     atenderServidorWeb();
@@ -282,6 +283,7 @@ static void esperarPulsadorManual() {
         (millis() - instanteCambio) >= 35UL) {
       estadoEstable = lectura;
       activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
+      registrarSD("MANUAL", "CAMBIO_ESTADO", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - instanteCambio) / 1000UL, "PULSADOR");
       mostrarEstado(estadoEstable);
       Serial.println(estadoEstable == PULSADOR_ACTIVO
         ? "MANUAL: R1=ON R2=ON" : "MANUAL: R1=OFF R2=OFF");
@@ -291,6 +293,7 @@ static void esperarPulsadorManual() {
     if (millis() - ultimaPantalla >= 1000UL) {
       ultimaPantalla = millis();
       actualizarLineaTension();
+      registrarSD("MANUAL", "MUESTRA", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - instanteCambio) / 1000UL, "REGISTRO_PERIODICO_1S");
       alternarInfo = !alternarInfo;
       if (alternarInfo) {
         escribirLinea(2, "CORRIENTE: NO DISP.");
@@ -302,6 +305,7 @@ static void esperarPulsadorManual() {
 
     if (solicitarParadaPorJoystick()) {
       activarRelesCarga(false);
+      registrarSD("MANUAL", "FIN", "OFF", 0, "DETENIDO_POR_JOYSTICK");
       return;
     }
     delay(3);
@@ -323,12 +327,19 @@ static void ejecutarCiclico() {
 
   const unsigned long inicio = millis();
   unsigned long ultimaPantalla = 0;
+  unsigned long ultimoRegistro = inicio;
+  const uint32_t intervaloLog = cfgEnsayo[2].intervaloRegistro == 0 ? 1UL : cfgEnsayo[2].intervaloRegistro;
   bool mostrarAyuda = false;
+  registrarSD("CICLICO", "INICIO", "OFF", 0, "REGISTRO_INICIADO");
   while ((millis() - inicio) < (unsigned long)total * 1000UL) {
     atenderServidorWeb();
     const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
     const bool faseON = (transcurrido % ciclo) < tiempoOn;
     activarRelesCarga(faseON);
+    if (millis() - ultimoRegistro >= (unsigned long)intervaloLog * 1000UL) {
+      ultimoRegistro = millis();
+      registrarSD("CICLICO", "MUESTRA", faseON ? "ON" : "OFF", transcurrido, "REGISTRO_PERIODICO");
+    }
 
     if (millis() - ultimaPantalla >= 500UL) {
       ultimaPantalla = millis();
@@ -345,6 +356,7 @@ static void ejecutarCiclico() {
     delay(10);
   }
   activarRelesCarga(false);
+  registrarSD("CICLICO", "FIN", "OFF", (millis() - inicio) / 1000UL, "FIN_O_DETENCION");
 }
 
 // DIRECTO: mantiene R1 y R2 activos durante el tiempo configurado.
@@ -358,10 +370,18 @@ static void ejecutarDirecto() {
 
   const unsigned long inicio = millis();
   unsigned long ultimaPantalla = 0;
+  unsigned long ultimoRegistro = inicio;
+  const uint32_t intervaloLog = cfgEnsayo[3].intervaloRegistro == 0 ? 1UL : cfgEnsayo[3].intervaloRegistro;
   bool mostrarAyuda = false;
   activarRelesCarga(true);
+  registrarSD("DIRECTO", "INICIO", "ON", 0, "REGISTRO_INICIADO");
   while ((millis() - inicio) < (unsigned long)total * 1000UL) {
     atenderServidorWeb();
+    const uint32_t transcurridoRegistro = (uint32_t)((millis() - inicio) / 1000UL);
+    if (millis() - ultimoRegistro >= (unsigned long)intervaloLog * 1000UL) {
+      ultimoRegistro = millis();
+      registrarSD("DIRECTO", "MUESTRA", "ON", transcurridoRegistro, "REGISTRO_PERIODICO");
+    }
 
     if (millis() - ultimaPantalla >= 500UL) {
       ultimaPantalla = millis();
@@ -379,11 +399,13 @@ static void ejecutarDirecto() {
     delay(10);
   }
   activarRelesCarga(false);
+  registrarSD("DIRECTO", "FIN", "OFF", (millis() - inicio) / 1000UL, "FIN_O_DETENCION");
 }
 
 static void mostrarBloqueoEnsayo(byte modo) {
   (void)modo;
   activarRelesCarga(false);
+  registrarSD("AUTOMATICO", "BLOQUEADO", "OFF", 0, "FALTA_VALIDAR_SENSORES");
   mensaje("AUTOMATICO BLOQUEADO", "FALTA VALIDAR SENSORES");
   mensaje("POTENCIA DESACTIVADA", "SIN CARGA CONECTADA");
 }
