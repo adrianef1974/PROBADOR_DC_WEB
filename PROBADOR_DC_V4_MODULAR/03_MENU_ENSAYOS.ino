@@ -24,29 +24,46 @@ struct ConfigModoEnsayo {
 static ConfigModoEnsayo cfgEnsayo[4];
 static Preferences prefsEnsayo;
 
-// ================= REGISTRO AUTOMATICO EN MICROSD =================
-// Se crea /REGISTROS.CSV al primer evento registrado.
-// El tiempo es desde el arranque; no hay RTC/fecha calendario.
-// Corriente y temperatura quedan NO DISPONIBLE hasta validar sensores.
-static const char* ARCHIVO_REGISTROS_SD = "/REGISTROS.CSV";
-static bool cabeceraRegistroSDLista = false;
+// ================= REGISTRO POR ENSAYO EN MICROSD =================
+// Estructura: /REGISTROS/<MODO>/ENSAYO_<millis>.csv
+// Corriente y temperatura permanecen NO DISPONIBLE hasta validar sensores.
+static String archivoEnsayoSD = "";
+static String modoArchivoSD = "";
+static String modoActualWeb = "SIN ENSAYO";
+
+static String carpetaModoSD(const String& modo) {
+  if (modo == "AUTOMATICO") return "/REGISTROS/AUTOMATICO";
+  if (modo == "MANUAL") return "/REGISTROS/MANUAL";
+  if (modo == "CICLICO") return "/REGISTROS/CICLICO";
+  if (modo == "DIRECTO") return "/REGISTROS/DIRECTO";
+  return "";
+}
 
 static void registrarSD(const String& modo, const String& evento,
                         const String& estadoCarga, uint32_t tiempoModoSeg,
                         const String& detalle = "") {
   if (!sdOK) return;
 
-  File archivo = SD.open(ARCHIVO_REGISTROS_SD, FILE_APPEND);
+  String carpeta = carpetaModoSD(modo);
+  if (carpeta.length() == 0) return;
+  if (!SD.exists("/REGISTROS")) SD.mkdir("/REGISTROS");
+  if (!SD.exists(carpeta)) SD.mkdir(carpeta);
+
+  if (evento == "INICIO" || archivoEnsayoSD.length() == 0 || modoArchivoSD != modo) {
+    archivoEnsayoSD = carpeta + "/ENSAYO_" + String(millis()) + ".csv";
+    modoArchivoSD = modo;
+  }
+
+  File archivo = SD.open(archivoEnsayoSD.c_str(), FILE_APPEND);
   if (!archivo) {
-    Serial.println("MICROSD: ERROR ABRIENDO REGISTROS.CSV");
+    Serial.println("MICROSD: ERROR ABRIENDO ARCHIVO DE ENSAYO");
+    archivoEnsayoSD = "";
+    modoArchivoSD = "";
     return;
   }
 
-  if (!cabeceraRegistroSDLista || archivo.size() == 0) {
-    if (archivo.size() == 0) {
-      archivo.println("tiempo_arranque_ms,modo,evento,tipo_medicion,tension_V,corriente_A,temperatura_C,estado_carga,tiempo_modo_s,detalle");
-    }
-    cabeceraRegistroSDLista = true;
+  if (archivo.size() == 0) {
+    archivo.println("tiempo_arranque_ms,modo,evento,tipo_medicion,tension_V,corriente_A,temperatura_C,estado_carga,tiempo_modo_s,detalle");
   }
 
   String tension = "NO DISPONIBLE";
@@ -54,6 +71,8 @@ static void registrarSD(const String& modo, const String& evento,
     float v = ina219.getBusVoltage_V();
     if (!isnan(v) && !isinf(v)) tension = String(v, 3);
     else tension = "LECTURA_INVALIDA";
+  } else if (tipoMedicion == "AC") {
+    tension = "NO DISPONIBLE";
   }
 
   archivo.print(millis()); archivo.print(',');
@@ -65,8 +84,17 @@ static void registrarSD(const String& modo, const String& evento,
   archivo.print("NO DISPONIBLE"); archivo.print(',');
   archivo.print(estadoCarga); archivo.print(',');
   archivo.print(tiempoModoSeg); archivo.print(',');
-  archivo.println(detalle);
+  String detalleSeguro = detalle;
+  detalleSeguro.replace(',', ';');
+  detalleSeguro.replace('\n', ' ');
+  detalleSeguro.replace('\r', ' ');
+  archivo.println(detalleSeguro);
   archivo.close();
+
+  if (evento == "FIN") {
+    archivoEnsayoSD = "";
+    modoArchivoSD = "";
+  }
 }
 // ==================================================================
 
@@ -461,9 +489,11 @@ static void mostrarBloqueoEnsayo(byte modo) {
 void menuEnsayos(byte modoInicial) {
   if (modoInicial > 3) modoInicial = 0;
   byte modo = modoInicial;
+  modoActualWeb = String(nombresModo[modo]);
 
   while (true) {
     cargarConfigModo(modo);
+    modoActualWeb = String(nombresModo[modo]);
     const char* const op[] = {"INICIAR", "CONFIGURACION", "VOLVER"};
     String titulo = "MODO " + String(nombresModo[modo]);
     int n = menuLista(titulo.c_str(), op, 3);
