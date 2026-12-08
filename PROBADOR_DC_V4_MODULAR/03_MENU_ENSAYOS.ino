@@ -210,6 +210,20 @@ static void configurarModo(byte modo) {
   }
 }
 
+// Lectura real de tension para la pantalla.
+// INA219 solo mide DC. En AC se informa claramente que no corresponde usarlo.
+static String textoTensionINA219() {
+  if (tipoMedicion == "AC") return "INA219 NO MIDE AC";
+  if (!ina219OK) return "NO DISPONIBLE";
+  float v = ina219.getBusVoltage_V();
+  if (isnan(v) || isinf(v)) return "LECTURA INVALIDA";
+  return String(v, 2) + " V";
+}
+
+static void actualizarLineaTension() {
+  escribirLinea(1, String("TENSION: ") + textoTensionINA219());
+}
+
 // Control coordinado de los dos reles de carga.
 // R1 y R2 son activos en LOW. Esta activacion es SOLO de logica:
 // no conectar potencia, fuente de ensayo ni carga real.
@@ -232,7 +246,8 @@ static bool solicitarParadaPorJoystick() {
 }
 
 // MANUAL: R1 y R2 activos mientras se mantiene apretado GPIO13.
-// Al soltar el pulsador, ambos se desactivan inmediatamente tras debounce.
+// La pantalla actualiza tension continuamente; corriente queda NO DISPONIBLE
+// hasta validar los ACS712. No se inventa un resultado de ensayo.
 static void esperarPulsadorManual() {
   pinMode(PIN_PULSADOR_MANUAL, INPUT_PULLUP);
   activarRelesCarga(false);
@@ -240,22 +255,15 @@ static void esperarPulsadorManual() {
   int ultimaLectura = digitalRead(PIN_PULSADOR_MANUAL);
   int estadoEstable = ultimaLectura;
   unsigned long instanteCambio = millis();
-  bool estadoMostrado = !estadoEstable;
+  unsigned long ultimaPantalla = 0;
+  bool alternarInfo = false;
 
   auto mostrarEstado = [](int estado) {
-    if (estado == PULSADOR_ACTIVO) {
-      activarRelesCarga(true);
-      escribirLinea(0, "MODO MANUAL");
-      escribirLinea(1, "CARGA ACTIVADA");
-      escribirLinea(2, "R1 + R2: ON");
-      Serial.println("MANUAL: R1=ON R2=ON");
-    } else {
-      activarRelesCarga(false);
-      escribirLinea(0, "MODO MANUAL");
-      escribirLinea(1, "MANTENER PULSADOR");
-      escribirLinea(2, "CARGA DESCONECTADA");
-      Serial.println("MANUAL: R1=OFF R2=OFF");
-    }
+    escribirLinea(0, "MODO MANUAL");
+    actualizarLineaTension();
+    escribirLinea(2, (estado == PULSADOR_ACTIVO)
+      ? "ESTADO: CARGA ON"
+      : "ESTADO: CARGA OFF");
     escribirLinea(3, "SW: VOLVER");
   };
 
@@ -272,7 +280,23 @@ static void esperarPulsadorManual() {
     if (lectura != estadoEstable &&
         (millis() - instanteCambio) >= 35UL) {
       estadoEstable = lectura;
+      activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
       mostrarEstado(estadoEstable);
+      Serial.println(estadoEstable == PULSADOR_ACTIVO
+        ? "MANUAL: R1=ON R2=ON" : "MANUAL: R1=OFF R2=OFF");
+      ultimaPantalla = millis();
+    }
+
+    if (millis() - ultimaPantalla >= 1000UL) {
+      ultimaPantalla = millis();
+      actualizarLineaTension();
+      alternarInfo = !alternarInfo;
+      if (alternarInfo) {
+        escribirLinea(2, "CORRIENTE: NO DISP.");
+      } else {
+        escribirLinea(2, (estadoEstable == PULSADOR_ACTIVO)
+          ? "ESTADO: CARGA ON" : "ESTADO: CARGA OFF");
+      }
     }
 
     if (solicitarParadaPorJoystick()) {
@@ -283,7 +307,7 @@ static void esperarPulsadorManual() {
   }
 }
 
-// CICLICO: conmuta R1 y R2 siguiendo los tiempos ON/OFF configurados.
+// CICLICO: conmuta R1 y R2 según los tiempos ON/OFF configurados.
 static void ejecutarCiclico() {
   const uint32_t total = cfgEnsayo[2].tiempoTotal;
   const uint32_t tiempoOn = cfgEnsayo[2].tiempoOn;
@@ -298,18 +322,22 @@ static void ejecutarCiclico() {
 
   const unsigned long inicio = millis();
   unsigned long ultimaPantalla = 0;
+  bool mostrarAyuda = false;
   while ((millis() - inicio) < (unsigned long)total * 1000UL) {
     atenderServidorWeb();
     const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
     const bool faseON = (transcurrido % ciclo) < tiempoOn;
     activarRelesCarga(faseON);
 
-    if (millis() - ultimaPantalla >= 250UL) {
+    if (millis() - ultimaPantalla >= 500UL) {
       ultimaPantalla = millis();
       escribirLinea(0, "MODO CICLICO");
-      escribirLinea(1, faseON ? "CARGA ACTIVADA" : "CARGA DESCONECTADA");
-      escribirLinea(2, String("TIEMPO: ") + formatoTiempo(transcurrido));
-      escribirLinea(3, "SW: DETENER");
+      actualizarLineaTension();
+      escribirLinea(2, faseON ? "ESTADO: CARGA ON" : "ESTADO: CARGA OFF");
+      mostrarAyuda = !mostrarAyuda;
+      escribirLinea(3, mostrarAyuda
+        ? String("TIEMPO: ") + formatoTiempo(transcurrido)
+        : "SW: DETENER");
     }
 
     if (solicitarParadaPorJoystick()) break;
@@ -329,17 +357,21 @@ static void ejecutarDirecto() {
 
   const unsigned long inicio = millis();
   unsigned long ultimaPantalla = 0;
+  bool mostrarAyuda = false;
   activarRelesCarga(true);
   while ((millis() - inicio) < (unsigned long)total * 1000UL) {
     atenderServidorWeb();
 
-    if (millis() - ultimaPantalla >= 250UL) {
+    if (millis() - ultimaPantalla >= 500UL) {
       ultimaPantalla = millis();
       const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
       escribirLinea(0, "MODO DIRECTO");
-      escribirLinea(1, "CARGA ACTIVADA");
-      escribirLinea(2, String("TIEMPO: ") + formatoTiempo(transcurrido));
-      escribirLinea(3, "SW: DETENER");
+      actualizarLineaTension();
+      escribirLinea(2, "ESTADO: CARGA ON");
+      mostrarAyuda = !mostrarAyuda;
+      escribirLinea(3, mostrarAyuda
+        ? String("TIEMPO: ") + formatoTiempo(transcurrido)
+        : "SW: DETENER");
     }
 
     if (solicitarParadaPorJoystick()) break;
