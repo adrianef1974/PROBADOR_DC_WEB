@@ -48,6 +48,7 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 </section>
 <section id="registros" class="hidden">
  <div class="panel"><b>REGISTROS DE ENSAYOS</b><p class="muted">Cada ensayo se guarda en un CSV independiente.</p>
+  <div id="sdNoDisponible" class="empty hidden">MICROSD: NO DISPONIBLE</div>
   <div id="carpetas">
    <div class="folder" onclick="abrirCarpeta('AUTOMATICO')">📁 AUTOMÁTICO <span>›</span></div>
    <div class="folder" onclick="abrirCarpeta('MANUAL')">📁 MANUAL <span>›</span></div>
@@ -63,7 +64,8 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 </main>
 <script>
 let carpetaActual='';
-function pagina(p){document.getElementById('monitor').classList.toggle('hidden',p!=='monitor');document.getElementById('registros').classList.toggle('hidden',p!=='registros');document.getElementById('btnMonitor').classList.toggle('sel',p==='monitor');document.getElementById('btnRegistros').classList.toggle('sel',p==='registros');}
+function pagina(p){document.getElementById('monitor').classList.toggle('hidden',p!=='monitor');document.getElementById('registros').classList.toggle('hidden',p!=='registros');document.getElementById('btnMonitor').classList.toggle('sel',p==='monitor');document.getElementById('btnRegistros').classList.toggle('sel',p==='registros');if(p==='registros')verificarSD();}
+async function verificarSD(){try{let r=await fetch('/api/sd',{cache:'no-store'});let d=await r.json();let ok=!!d.disponible;document.getElementById('sdNoDisponible').classList.toggle('hidden',ok);document.getElementById('carpetas').classList.toggle('hidden',!ok);document.getElementById('contenidoCarpeta').classList.add('hidden');}catch(e){document.getElementById('sdNoDisponible').classList.remove('hidden');document.getElementById('carpetas').classList.add('hidden');}}
 async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent='NO DISP.';document.getElementById('temperatura').textContent='NO DISP.';document.getElementById('actualizacion').textContent='Actualización en tiempo real';}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
 async function abrirCarpeta(m){carpetaActual=m;document.getElementById('carpetas').classList.add('hidden');document.getElementById('contenidoCarpeta').classList.remove('hidden');document.getElementById('tituloCarpeta').textContent=m;await cargarLista()}
 function volverCarpetas(){document.getElementById('carpetas').classList.remove('hidden');document.getElementById('contenidoCarpeta').classList.add('hidden')}
@@ -113,6 +115,7 @@ static void webEnviarEstado() {
 }
 
 static void webListarRegistros() {
+  if (!sdOK) { servidorWeb.send(200,"application/json","{\"disponible\":false,\"archivos\":[]}"); return; }
   String carpeta=webCarpeta(servidorWeb.arg("modo"));
   if(carpeta.length()==0){servidorWeb.send(400,"application/json","{\"error\":\"modo invalido\"}");return;}
   String j="{\"archivos\":[";
@@ -139,6 +142,7 @@ static void webListarRegistros() {
 }
 
 static void webDescargar() {
+  if (!sdOK) { servidorWeb.send(503,"text/plain","MICROSD NO DISPONIBLE"); return; }
   String carpeta=webCarpeta(servidorWeb.arg("modo"));
   String nombre=servidorWeb.arg("archivo");
   if(carpeta.length()==0||!webNombreValido(nombre)){servidorWeb.send(400,"text/plain","Solicitud invalida");return;}
@@ -152,6 +156,7 @@ static void webDescargar() {
 }
 
 static void webBorrarArchivo() {
+  if (!sdOK) { servidorWeb.send(503,"text/plain","MICROSD NO DISPONIBLE"); return; }
   String carpeta=webCarpeta(servidorWeb.arg("modo"));
   String nombre=servidorWeb.arg("archivo");
   if(carpeta.length()==0||!webNombreValido(nombre)){servidorWeb.send(400,"text/plain","Solicitud invalida");return;}
@@ -161,6 +166,7 @@ static void webBorrarArchivo() {
 }
 
 static void webBorrarTodos() {
+  if (!sdOK) { servidorWeb.send(503,"text/plain","MICROSD NO DISPONIBLE"); return; }
   String carpeta=webCarpeta(servidorWeb.arg("modo"));
   if(carpeta.length()==0){servidorWeb.send(400,"text/plain","Modo invalido");return;}
   File dir=SD.open(carpeta.c_str());
@@ -180,6 +186,7 @@ static void webBorrarTodos() {
 void iniciarServidorWeb() {
   servidorWeb.on("/",HTTP_GET,[](){servidorWeb.send_P(200,"text/html; charset=utf-8",paginaWeb);});
   servidorWeb.on("/api/estado",HTTP_GET,webEnviarEstado);
+  servidorWeb.on("/api/sd",HTTP_GET,[](){servidorWeb.send(200,"application/json",sdOK ? "{\"disponible\":true}" : "{\"disponible\":false}");});
   servidorWeb.on("/api/registros",HTTP_GET,webListarRegistros);
   servidorWeb.on("/descargar",HTTP_GET,webDescargar);
   servidorWeb.on("/api/borrar",HTTP_POST,webBorrarArchivo);
