@@ -5,7 +5,7 @@ static void mostrarConfirmacionACDC(const char* tipo) {
       String v = ina219OK
         ? String(ina219.getBusVoltage_V(), 2) + " V"
         : String("NO DISPONIBLE");
-      escribirLinea(1, String("TENSION INA219: ") + v);
+      escribirLinea(1, String("TENSION: ") + v);
       escribirLinea(2, "R3: DC (ACTIVO LOW)");
     } else {
       escribirLinea(1, "INA219 NO MIDE AC");
@@ -16,8 +16,8 @@ static void mostrarConfirmacionACDC(const char* tipo) {
     Serial.println(String("SELECCION: ") + tipo);
     if (tipoMedicion == "DC") {
       Serial.println(ina219OK
-        ? String("TENSION INA219: ") + String(ina219.getBusVoltage_V(), 2) + " V"
-        : String("TENSION INA219: NO DISPONIBLE"));
+        ? String("TENSION: ") + String(ina219.getBusVoltage_V(), 2) + " V"
+        : String("TENSION: NO DISPONIBLE"));
       Serial.println("R3: DC (ACTIVO LOW)");
     } else {
       Serial.println("INA219 NO MIDE AC");
