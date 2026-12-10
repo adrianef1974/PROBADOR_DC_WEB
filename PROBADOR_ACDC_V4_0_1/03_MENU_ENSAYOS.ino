@@ -166,7 +166,7 @@ static void cargarConfigModo(byte modo) {
 }
 
 static void guardarConfigModo(byte modo) {
-  String p = "m" + String(modo);
+  String p = "m" + String(modo) + ((tipoMedicion == "AC") ? "a" : "d");
   prefsEnsayo.begin("probador", false);
   prefsEnsayo.putFloat((p+"nom").c_str(), cfgEnsayo[modo].tensionNominal);
   prefsEnsayo.putFloat((p+"tol").c_str(), cfgEnsayo[modo].toleranciaPct);
