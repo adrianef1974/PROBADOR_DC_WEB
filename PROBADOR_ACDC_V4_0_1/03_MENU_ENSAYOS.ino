@@ -426,6 +426,19 @@ void menuEnsayos(byte modoInicial) {
       if(esperadoMax>LIMITE_TENSION_DC){mostrarBloqueoEnsayo(modo,"MAXIMO DC: 26 V");continue;}
       if(!ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
     }
+
+    // Comprobacion previa de la tension real de entrada. Es una validacion
+    // de software, NO sustituye proteccion fisica frente a sobretension.
+    float tensionEntrada=leerTensionActualV();
+    if(!isfinite(tensionEntrada)){mostrarBloqueoEnsayo(modo,"MEDICION NO DISP.");continue;}
+    if(tensionEntrada>limiteTensionActual()){
+      mostrarBloqueoEnsayo(modo,(tipoMedicion=="AC")?"SUPERA 60 VCA":"SUPERA 26 VCC");
+      continue;
+    }
+    if(tensionEntrada<esperadoMin || tensionEntrada>esperadoMax){
+      mostrarBloqueoEnsayo(modo,"TENSION FUERA RANGO");
+      continue;
+    }
     if(modo==0 && tipoMedicion=="DC" && !ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
 
     // La medicion y configuracion quedan implementadas, pero no se aplica
