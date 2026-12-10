@@ -1,37 +1,53 @@
 /*
-  PROBADOR DC V4 - MODOS DE ENSAYO
-  Revision: 2026-12-07
-  Este modulo implementa navegacion y configuracion persistente.
-  La etapa de potencia permanece BLOQUEADA hasta validar sensores,
-  pulsador de seguridad y circuito de carga.
+  PROBADOR AC/DC V4.0.1 - MODULO 03
+  Configuracion de AUTOMATICO, MANUAL, CICLICO y DIRECTO.
+  Integra limites absolutos AC/DC, tolerancias, lectura INA219 DC
+  y registro CSV. R1/R2 permanecen bloqueados por seguridad.
 */
-
 #include <Preferences.h>
+#include <math.h>
 
-static const int PIN_PULSADOR_MANUAL = 13; // GPIO13: pulsador NA a GND, INPUT_PULLUP.
-static const int PULSADOR_ACTIVO = LOW;
+static const char* const nombresModo[] = {"AUTOMATICO","MANUAL","CICLICO","DIRECTO"};
+static const float LIMITE_TENSION_AC = 60.0f;
+static const float LIMITE_TENSION_DC = 26.0f;
+static const float LIMITE_CORRIENTE_INA219_A = 2.0f; // Calibracion 32V/2A usada en la prueba de referencia.
 
 struct ConfigModoEnsayo {
+  float tensionNominal;
+  float toleranciaPct;
+  float tensionMin;
   float tensionMax;
+  float corrienteMin;
   float corrienteMax;
-  float tensionEsperadaMin;
-  float tensionEsperadaMax;
   uint32_t tiempoTotal;
   uint32_t tiempoOn;
   uint32_t tiempoOff;
   float temperaturaMax;
   uint32_t intervaloRegistro;
 };
-
 static ConfigModoEnsayo cfgEnsayo[4];
 static Preferences prefsEnsayo;
-
-// ================= REGISTRO POR ENSAYO EN MICROSD =================
-// Estructura: /REGISTROS/<MODO>/ENSAYO_<millis>.csv
-// Corriente y temperatura permanecen NO DISPONIBLE hasta validar sensores.
 static String archivoEnsayoSD = "";
 static String modoArchivoSD = "";
 String modoActualWeb = "SIN ENSAYO";
+
+static float limiteTensionActual() {
+  return (tipoMedicion == "AC") ? LIMITE_TENSION_AC : LIMITE_TENSION_DC;
+}
+
+float leerCorrienteINA219A() {
+  if (tipoMedicion != "DC" || !ina219OK) return NAN;
+  float a = ina219.getCurrent_mA() / 1000.0f;
+  if (!isfinite(a)) return NAN;
+  return a;
+}
+
+static float leerTensionActualV() {
+  if (tipoMedicion == "AC") return leerTensionAC();
+  if (!ina219OK) return NAN;
+  float v = ina219.getBusVoltage_V();
+  return isfinite(v) ? v : NAN;
+}
 
 static String carpetaModoSD(const String& modo) {
   if (modo == "AUTOMATICO") return "/REGISTROS/AUTOMATICO";
@@ -45,9 +61,8 @@ static void registrarSD(const String& modo, const String& evento,
                         const String& estadoCarga, uint32_t tiempoModoSeg,
                         const String& detalle = "") {
   if (!sdOK) return;
-
   String carpeta = carpetaModoSD(modo);
-  if (carpeta.length() == 0) return;
+  if (!carpeta.length()) return;
   if (!SD.exists("/REGISTROS")) SD.mkdir("/REGISTROS");
   if (!SD.exists(carpeta.c_str())) SD.mkdir(carpeta.c_str());
 
@@ -58,42 +73,30 @@ static void registrarSD(const String& modo, const String& evento,
 
   File archivo = SD.open(archivoEnsayoSD.c_str(), FILE_APPEND);
   if (!archivo) {
-    Serial.println("MICROSD: ERROR ABRIENDO ARCHIVO DE ENSAYO");
+    Serial.println("MICROSD: ERROR ABRIENDO ARCHIVO");
     sdOK = false;
     archivoEnsayoSD = "";
     modoArchivoSD = "";
     return;
   }
-
   if (archivo.size() == 0) {
-    archivo.println("tiempo_arranque_ms,modo,evento,tipo_medicion,tension_V,corriente_A,temperatura_C,estado_carga,tiempo_modo_s,detalle");
+    archivo.println("tiempo_ms,modo,evento,tipo,tension_V,corriente_A,temperatura_C,estado,tiempo_s,detalle");
   }
 
-  String tension = "NO DISPONIBLE";
-  if (tipoMedicion == "DC" && ina219OK) {
-    float v = ina219.getBusVoltage_V();
-    if (!isnan(v) && !isinf(v)) tension = String(v, 3);
-    else tension = "LECTURA_INVALIDA";
-  } else if (tipoMedicion == "AC") {
-    float v = leerTensionAC();
-    if (isfinite(v)) tension = String(v, 3);
-    else tension = "NO_DISPONIBLE";
-  }
-
+  float v = leerTensionActualV();
+  float a = leerCorrienteINA219A();
   archivo.print(millis()); archivo.print(',');
   archivo.print(modo); archivo.print(',');
   archivo.print(evento); archivo.print(',');
   archivo.print(tipoMedicion); archivo.print(',');
-  archivo.print(tension); archivo.print(',');
-  archivo.print("NO DISPONIBLE"); archivo.print(',');
-  archivo.print("NO DISPONIBLE"); archivo.print(',');
+  if (isfinite(v)) archivo.print(v, 3); else archivo.print("NO DISPONIBLE");
+  archivo.print(',');
+  if (isfinite(a)) archivo.print(a, 4); else archivo.print("NO DISPONIBLE");
+  archivo.print(",NO DISPONIBLE,");
   archivo.print(estadoCarga); archivo.print(',');
   archivo.print(tiempoModoSeg); archivo.print(',');
-  String detalleSeguro = detalle;
-  detalleSeguro.replace(',', ';');
-  detalleSeguro.replace('\n', ' ');
-  detalleSeguro.replace('\r', ' ');
-  archivo.println(detalleSeguro);
+  String d = detalle; d.replace(',', ';'); d.replace('\n', ' '); d.replace('\r', ' ');
+  archivo.println(d);
   archivo.close();
 
   if (evento == "FIN") {
@@ -101,127 +104,113 @@ static void registrarSD(const String& modo, const String& evento,
     modoArchivoSD = "";
   }
 }
-// Crea la estructura de carpetas al arrancar, solo si SD.begin() fue correcto.
+
 void inicializarCarpetasRegistrosSD() {
   if (!sdOK) {
     Serial.println("MICROSD: NO DISPONIBLE");
     return;
   }
-
   if (!SD.exists("/REGISTROS") && !SD.mkdir("/REGISTROS")) {
-    Serial.println("MICROSD: ERROR CREANDO /REGISTROS");
     sdOK = false;
+    Serial.println("MICROSD: ERROR CREANDO /REGISTROS");
     return;
   }
-
   const char* carpetas[] = {
-    "/REGISTROS/AUTOMATICO",
-    "/REGISTROS/MANUAL",
-    "/REGISTROS/CICLICO",
-    "/REGISTROS/DIRECTO"
+    "/REGISTROS/AUTOMATICO","/REGISTROS/MANUAL",
+    "/REGISTROS/CICLICO","/REGISTROS/DIRECTO"
   };
-
-  for (byte i = 0; i < 4; i++) {
+  for (byte i=0; i<4; i++) {
     if (!SD.exists(carpetas[i]) && !SD.mkdir(carpetas[i])) {
-      Serial.print("MICROSD: ERROR CREANDO ");
-      Serial.println(carpetas[i]);
       sdOK = false;
+      Serial.println("MICROSD: ERROR CREANDO CARPETAS");
       return;
     }
   }
-
-  Serial.println("MICROSD: CARPETAS DE REGISTROS LISTAS");
 }
-// ==================================================================
 
-
-static const char* const nombresModo[] = {
-  "AUTOMATICO", "MANUAL", "CICLICO", "DIRECTO"
-};
+static ConfigModoEnsayo valoresIniciales(byte modo) {
+  ConfigModoEnsayo c = {};
+  c.tensionNominal = 12.0f;
+  c.toleranciaPct = 5.0f;
+  c.tensionMin = 10.0f;
+  c.tensionMax = (tipoMedicion == "AC") ? 60.0f : 26.0f;
+  c.corrienteMin = 0.0f;
+  c.corrienteMax = 2.0f;
+  c.tiempoTotal = 8UL * 3600UL;
+  c.tiempoOn = 300;
+  c.tiempoOff = 120;
+  c.temperaturaMax = 80.0f;
+  c.intervaloRegistro = 60;
+  if (modo == 0) {
+    c.tensionNominal = (tipoMedicion == "AC") ? 12.0f : 12.0f;
+  }
+  return c;
+}
 
 static void cargarConfigModo(byte modo) {
-  String espacio = "modo" + String(modo);
+  cfgEnsayo[modo] = valoresIniciales(modo);
+  String p = "m" + String(modo);
   prefsEnsayo.begin("probador", true);
-  cfgEnsayo[modo].tensionMax = prefsEnsayo.getFloat((espacio + "v").c_str(), 0.0f);
-  cfgEnsayo[modo].corrienteMax = prefsEnsayo.getFloat((espacio + "a").c_str(), 0.0f);
-  cfgEnsayo[modo].tensionEsperadaMin = prefsEnsayo.getFloat((espacio + "emin").c_str(), 3.0f);
-  cfgEnsayo[modo].tensionEsperadaMax = prefsEnsayo.getFloat((espacio + "emax").c_str(), 48.0f);
-  cfgEnsayo[modo].tiempoTotal = prefsEnsayo.getUInt((espacio + "tt").c_str(), 0);
-  cfgEnsayo[modo].tiempoOn = prefsEnsayo.getUInt((espacio + "on").c_str(), 0);
-  cfgEnsayo[modo].tiempoOff = prefsEnsayo.getUInt((espacio + "off").c_str(), 0);
-  cfgEnsayo[modo].temperaturaMax = prefsEnsayo.getFloat((espacio + "temp").c_str(), 0.0f);
-  cfgEnsayo[modo].intervaloRegistro = prefsEnsayo.getUInt((espacio + "log").c_str(), 0);
+  cfgEnsayo[modo].tensionNominal = prefsEnsayo.getFloat((p+"nom").c_str(), cfgEnsayo[modo].tensionNominal);
+  cfgEnsayo[modo].toleranciaPct = prefsEnsayo.getFloat((p+"tol").c_str(), cfgEnsayo[modo].toleranciaPct);
+  cfgEnsayo[modo].tensionMin = prefsEnsayo.getFloat((p+"vmin").c_str(), cfgEnsayo[modo].tensionMin);
+  cfgEnsayo[modo].tensionMax = prefsEnsayo.getFloat((p+"vmax").c_str(), cfgEnsayo[modo].tensionMax);
+  cfgEnsayo[modo].corrienteMin = prefsEnsayo.getFloat((p+"amin").c_str(), cfgEnsayo[modo].corrienteMin);
+  cfgEnsayo[modo].corrienteMax = prefsEnsayo.getFloat((p+"amax").c_str(), cfgEnsayo[modo].corrienteMax);
+  cfgEnsayo[modo].tiempoTotal = prefsEnsayo.getUInt((p+"tt").c_str(), cfgEnsayo[modo].tiempoTotal);
+  cfgEnsayo[modo].tiempoOn = prefsEnsayo.getUInt((p+"on").c_str(), cfgEnsayo[modo].tiempoOn);
+  cfgEnsayo[modo].tiempoOff = prefsEnsayo.getUInt((p+"off").c_str(), cfgEnsayo[modo].tiempoOff);
+  cfgEnsayo[modo].temperaturaMax = prefsEnsayo.getFloat((p+"temp").c_str(), cfgEnsayo[modo].temperaturaMax);
+  cfgEnsayo[modo].intervaloRegistro = prefsEnsayo.getUInt((p+"log").c_str(), cfgEnsayo[modo].intervaloRegistro);
   prefsEnsayo.end();
 }
 
 static void guardarConfigModo(byte modo) {
-  String espacio = "modo" + String(modo);
+  String p = "m" + String(modo);
   prefsEnsayo.begin("probador", false);
-  prefsEnsayo.putFloat((espacio + "v").c_str(), cfgEnsayo[modo].tensionMax);
-  prefsEnsayo.putFloat((espacio + "a").c_str(), cfgEnsayo[modo].corrienteMax);
-  prefsEnsayo.putFloat((espacio + "emin").c_str(), cfgEnsayo[modo].tensionEsperadaMin);
-  prefsEnsayo.putFloat((espacio + "emax").c_str(), cfgEnsayo[modo].tensionEsperadaMax);
-  prefsEnsayo.putUInt((espacio + "tt").c_str(), cfgEnsayo[modo].tiempoTotal);
-  prefsEnsayo.putUInt((espacio + "on").c_str(), cfgEnsayo[modo].tiempoOn);
-  prefsEnsayo.putUInt((espacio + "off").c_str(), cfgEnsayo[modo].tiempoOff);
-  prefsEnsayo.putFloat((espacio + "temp").c_str(), cfgEnsayo[modo].temperaturaMax);
-  prefsEnsayo.putUInt((espacio + "log").c_str(), cfgEnsayo[modo].intervaloRegistro);
+  prefsEnsayo.putFloat((p+"nom").c_str(), cfgEnsayo[modo].tensionNominal);
+  prefsEnsayo.putFloat((p+"tol").c_str(), cfgEnsayo[modo].toleranciaPct);
+  prefsEnsayo.putFloat((p+"vmin").c_str(), cfgEnsayo[modo].tensionMin);
+  prefsEnsayo.putFloat((p+"vmax").c_str(), cfgEnsayo[modo].tensionMax);
+  prefsEnsayo.putFloat((p+"amin").c_str(), cfgEnsayo[modo].corrienteMin);
+  prefsEnsayo.putFloat((p+"amax").c_str(), cfgEnsayo[modo].corrienteMax);
+  prefsEnsayo.putUInt((p+"tt").c_str(), cfgEnsayo[modo].tiempoTotal);
+  prefsEnsayo.putUInt((p+"on").c_str(), cfgEnsayo[modo].tiempoOn);
+  prefsEnsayo.putUInt((p+"off").c_str(), cfgEnsayo[modo].tiempoOff);
+  prefsEnsayo.putFloat((p+"temp").c_str(), cfgEnsayo[modo].temperaturaMax);
+  prefsEnsayo.putUInt((p+"log").c_str(), cfgEnsayo[modo].intervaloRegistro);
   prefsEnsayo.end();
 }
 
-static String formatoTiempo(uint32_t segundos) {
-  uint32_t h = segundos / 3600UL;
-  uint32_t m = (segundos % 3600UL) / 60UL;
-  uint32_t s = segundos % 60UL;
-  char buffer[16];
-  snprintf(buffer, sizeof(buffer), "%02lu:%02lu:%02lu",
-           (unsigned long)h, (unsigned long)m, (unsigned long)s);
-  return String(buffer);
-}
-
-static void mostrarEditor(const char* titulo, float valor, const char* unidad) {
-  if (!lcdOK) return;
-  escribirLinea(0, titulo);
-  String linea = "VALOR: " + String(valor, 1) + " " + unidad;
-  escribirLinea(1, linea);
-  escribirLinea(2, "ARR/ABA: CAMBIAR");
-  escribirLinea(3, "SW: GUARDAR");
+static String formatoTiempo(uint32_t s) {
+  char b[16];
+  snprintf(b, sizeof(b), "%02lu:%02lu:%02lu",
+    (unsigned long)(s/3600UL),
+    (unsigned long)((s%3600UL)/60UL),
+    (unsigned long)(s%60UL));
+  return String(b);
 }
 
 static float editarDecimal(const char* titulo, float actual,
                            float paso, float maximo, const char* unidad) {
   float valor = actual;
-  if (valor < 0) valor = 0;
+  if (!isfinite(valor) || valor < 0) valor = 0;
   bool redibujar = true;
   while (true) {
     atenderServidorWeb();
     if (redibujar) {
-      if (lcdOK) mostrarEditor(titulo, valor, unidad);
-      else {
-        Serial.printf("%s: %.1f %s\n", titulo, valor, unidad);
-      }
+      escribirLinea(0, titulo);
+      escribirLinea(1, "VALOR: " + String(valor, 2) + " " + unidad);
+      escribirLinea(2, "ARR/ABA: CAMBIAR");
+      escribirLinea(3, "SW: GUARDAR");
       redibujar = false;
     }
-
     int y = analogRead(PIN_VRY);
-    if (y < 1100) {
-      valor += paso;
-      if (valor > maximo) valor = maximo;
-      redibujar = true;
-      delay(160);
-    } else if (y > 3000) {
-      valor -= paso;
-      if (valor < 0) valor = 0;
-      redibujar = true;
-      delay(160);
-    }
-
+    if (y < 1100) { valor += paso; if (valor > maximo) valor = maximo; redibujar=true; delay(160); }
+    else if (y > 3000) { valor -= paso; if (valor < 0) valor=0; redibujar=true; delay(160); }
     if (digitalRead(PIN_SW) == LOW) {
       delay(40);
-      while (digitalRead(PIN_SW) == LOW) {
-        atenderServidorWeb();
-        delay(5);
-      }
+      while (digitalRead(PIN_SW) == LOW) { atenderServidorWeb(); delay(5); }
       return valor;
     }
   }
@@ -239,355 +228,210 @@ static uint32_t editarTiempo(const char* titulo, uint32_t actual) {
       escribirLinea(3, "SW: GUARDAR");
       redibujar = false;
     }
-    int y = analogRead(PIN_VRY);
-    if (y < 1100) {
-      if (valor < 86400UL) valor++;
-      redibujar = true;
-      delay(120);
-    } else if (y > 3000) {
-      if (valor > 0) valor--;
-      redibujar = true;
-      delay(120);
-    }
-    if (digitalRead(PIN_SW) == LOW) {
+    int y=analogRead(PIN_VRY);
+    if(y<1100){if(valor<86400UL)valor++;redibujar=true;delay(120);}
+    else if(y>3000){if(valor>0)valor--;redibujar=true;delay(120);}
+    if(digitalRead(PIN_SW)==LOW){
       delay(40);
-      while (digitalRead(PIN_SW) == LOW) {
-        atenderServidorWeb();
-        delay(5);
-      }
+      while(digitalRead(PIN_SW)==LOW){atenderServidorWeb();delay(5);}
       return valor;
     }
   }
 }
 
-static void editarParametro(byte modo, byte parametro) {
-  ConfigModoEnsayo &c = cfgEnsayo[modo];
-  switch (modo) {
-    case 0: // AUTOMATICO
-    case 1: // MANUAL
-      if (parametro == 0) {
-        c.tensionMax = editarDecimal("TENSION MAXIMA", c.tensionMax, 0.1f, 1000.0f, "V");
-      } else {
-        c.corrienteMax = editarDecimal("CORRIENTE MAX.", c.corrienteMax, 0.1f, 1000.0f, "A");
+static bool validarConfigModo(byte modo, String& motivo) {
+  const ConfigModoEnsayo& c = cfgEnsayo[modo];
+  const float lim = limiteTensionActual();
+  if (modo == 0) {
+    if (!isfinite(c.tensionNominal) || c.tensionNominal <= 0 ||
+        !isfinite(c.toleranciaPct) || c.toleranciaPct < 0 || c.toleranciaPct > 50) {
+      motivo = "NOMINAL/TOL INVALIDA"; return false;
+    }
+    float vmin = c.tensionNominal * (1.0f-c.toleranciaPct/100.0f);
+    float vmax = c.tensionNominal * (1.0f+c.toleranciaPct/100.0f);
+    if (vmin <= 0 || vmax > lim) { motivo = "TENSION MAXIMA SUPERA EL LIMITE"; return false; }
+  } else {
+    if (!isfinite(c.tensionMin) || !isfinite(c.tensionMax) ||
+        c.tensionMin <= 0 || c.tensionMax <= c.tensionMin) {
+      motivo = "RANGO DE TENSION INVALIDO"; return false;
+    }
+    float vmax = c.tensionMax;
+    if (modo == 1) {
+      if (!isfinite(c.toleranciaPct) || c.toleranciaPct < 0 || c.toleranciaPct > 50) {
+        motivo = "TOLERANCIA INVALIDA"; return false;
       }
-      break;
-
-    case 2: // CICLICO
-      if (parametro == 0) c.tiempoTotal = editarTiempo("TIEMPO TOTAL", c.tiempoTotal);
-      if (parametro == 1) c.tiempoOn = editarTiempo("TIEMPO ENCENDIDO", c.tiempoOn);
-      if (parametro == 2) c.tiempoOff = editarTiempo("TIEMPO APAGADO", c.tiempoOff);
-      if (parametro == 3) c.temperaturaMax = editarDecimal("TEMP. MAXIMA (0=OFF)", c.temperaturaMax, 1.0f, 120.0f, "C");
-      if (parametro == 4) c.intervaloRegistro = editarTiempo("INTERVALO REGISTRO", c.intervaloRegistro);
-      break;
-
-    case 3: // DIRECTO
-      if (parametro == 0) c.tiempoTotal = editarTiempo("TIEMPO TOTAL", c.tiempoTotal);
-      if (parametro == 1) c.temperaturaMax = editarDecimal("TEMP. MAXIMA (0=OFF)", c.temperaturaMax, 1.0f, 120.0f, "C");
-      if (parametro == 2) c.intervaloRegistro = editarTiempo("INTERVALO REGISTRO", c.intervaloRegistro);
-      break;
+      vmax *= (1.0f+c.toleranciaPct/100.0f);
+    }
+    if (vmax > lim) { motivo = "TENSION MAXIMA SUPERA EL LIMITE"; return false; }
   }
-  guardarConfigModo(modo);
-  mensaje("CONFIGURACION", "GUARDADA");
+  if (modo != 0) {
+    if (!isfinite(c.corrienteMin) || !isfinite(c.corrienteMax) ||
+        c.corrienteMin < 0 || c.corrienteMax <= c.corrienteMin ||
+        c.corrienteMax > LIMITE_CORRIENTE_INA219_A) {
+      motivo = "RANGO CORRIENTE INVALIDO"; return false;
+    }
+  }
+  if (modo >= 2) {
+    if (c.tiempoTotal == 0 || (modo == 2 && (c.tiempoOn == 0 || c.tiempoOn+c.tiempoOff == 0))) {
+      motivo = "TIEMPOS INVALIDOS"; return false;
+    }
+    if (c.temperaturaMax != 0 &&
+        (c.temperaturaMax < 10.0f || c.temperaturaMax > 120.0f)) {
+      motivo = "TEMPERATURA INVALIDA"; return false;
+    }
+  }
+  return true;
+}
+
+static void rangoEsperadoModo(byte modo, float& vmin, float& vmax) {
+  const ConfigModoEnsayo& c=cfgEnsayo[modo];
+  if (modo==0) {
+    vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
+    vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
+  } else if (modo==1) {
+    vmin=c.tensionMin*(1.0f-c.toleranciaPct/100.0f);
+    vmax=c.tensionMax*(1.0f+c.toleranciaPct/100.0f);
+  } else {
+    vmin=c.tensionMin;
+    vmax=c.tensionMax;
+  }
 }
 
 static void configurarModo(byte modo) {
   cargarConfigModo(modo);
-  if (modo == 0 || modo == 1) {
-    const char* const op[] = {"RANGO AC MIN/MAX", "TENSION MAXIMA", "CORRIENTE MAX.", "VOLVER"};
-    while (true) {
-      int n = menuLista("CONFIG. LIMITE", op, 4);
-      if (n == 3) return;
-      if (n == 0) {
-        cfgEnsayo[modo].tensionEsperadaMin = editarDecimal("AC ESPERADA MIN.", cfgEnsayo[modo].tensionEsperadaMin, 0.5f, 1000.0f, "V");
-        cfgEnsayo[modo].tensionEsperadaMax = editarDecimal("AC ESPERADA MAX.", cfgEnsayo[modo].tensionEsperadaMax, 0.5f, 1000.0f, "V");
-        guardarConfigModo(modo);
-      } else editarParametro(modo, (byte)(n - 1));
-    }
-  }
+  ConfigModoEnsayo respaldo = cfgEnsayo[modo];
+  while (true) {
+    const char* const autoOp[]={"TENSION NOMINAL","TOLERANCIA (%)","GUARDAR","VOLVER"};
+    const char* const manualOp[]={"TENSION MINIMA","TENSION MAXIMA","TOLERANCIA (%)","CORRIENTE MINIMA","CORRIENTE MAXIMA","GUARDAR","VOLVER"};
+    const char* const ciclicoOp[]={"TIEMPO TOTAL","TIEMPO ON","TIEMPO OFF","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","GUARDAR","VOLVER"};
+    const char* const directoOp[]={"TIEMPO TOTAL","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","GUARDAR","VOLVER"};
+    int n=-1;
+    if(modo==0)n=menuLista("CONFIG. AUTOMATICO",autoOp,4);
+    if(modo==1)n=menuLista("CONFIG. MANUAL",manualOp,7);
+    if(modo==2)n=menuLista("CONFIG. CICLICO",ciclicoOp,11);
+    if(modo==3)n=menuLista("CONFIG. DIRECTO",directoOp,9);
 
-  if (modo == 2) {
-    const char* const op[] = {
-      "RANGO AC MIN/MAX", "TIEMPO TOTAL", "TIEMPO ENCENDIDO", "TIEMPO APAGADO",
-      "TEMPERATURA MAX.", "INTERVALO REGISTRO", "VOLVER"
-    };
-    while (true) {
-      int n = menuLista("CONFIG. CICLICO", op, 7);
-      if (n == 6) return;
-      if (n == 0) {
-        cfgEnsayo[modo].tensionEsperadaMin = editarDecimal("AC ESPERADA MIN.", cfgEnsayo[modo].tensionEsperadaMin, 0.5f, 1000.0f, "V");
-        cfgEnsayo[modo].tensionEsperadaMax = editarDecimal("AC ESPERADA MAX.", cfgEnsayo[modo].tensionEsperadaMax, 0.5f, 1000.0f, "V");
-        guardarConfigModo(modo);
-      } else editarParametro(modo, (byte)(n - 1));
+    bool guardar=false, volver=false;
+    if(modo==0){
+      if(n==0)cfgEnsayo[modo].tensionNominal=editarDecimal("TENSION NOMINAL",cfgEnsayo[modo].tensionNominal,0.01f,limiteTensionActual(),"V");
+      else if(n==1)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
+      else if(n==2)guardar=true; else if(n==3)volver=true;
+    } else if(modo==1){
+      if(n==0)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
+      else if(n==1)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
+      else if(n==2)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
+      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==5)guardar=true; else if(n==6)volver=true;
+    } else if(modo==2){
+      if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
+      else if(n==1)cfgEnsayo[modo].tiempoOn=editarTiempo("TIEMPO ON",cfgEnsayo[modo].tiempoOn);
+      else if(n==2)cfgEnsayo[modo].tiempoOff=editarTiempo("TIEMPO OFF",cfgEnsayo[modo].tiempoOff);
+      else if(n==3)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
+      else if(n==4)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
+      else if(n==5)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==6)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==7)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
+      else if(n==8)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
+      else if(n==9)guardar=true; else if(n==10)volver=true;
+    } else {
+      if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
+      else if(n==1)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
+      else if(n==2)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
+      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==5)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
+      else if(n==6)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
+      else if(n==7)guardar=true; else if(n==8)volver=true;
     }
-  }
 
-  if (modo == 3) {
-    const char* const op[] = {
-      "RANGO AC MIN/MAX", "TIEMPO TOTAL", "TEMPERATURA MAX.", "INTERVALO REGISTRO", "VOLVER"
-    };
-    while (true) {
-      int n = menuLista("CONFIG. DIRECTO", op, 5);
-      if (n == 4) return;
-      if (n == 0) {
-        cfgEnsayo[modo].tensionEsperadaMin = editarDecimal("AC ESPERADA MIN.", cfgEnsayo[modo].tensionEsperadaMin, 0.5f, 1000.0f, "V");
-        cfgEnsayo[modo].tensionEsperadaMax = editarDecimal("AC ESPERADA MAX.", cfgEnsayo[modo].tensionEsperadaMax, 0.5f, 1000.0f, "V");
-        guardarConfigModo(modo);
-      } else editarParametro(modo, (byte)(n - 1));
+    if(volver){cfgEnsayo[modo]=respaldo;return;}
+    if(guardar){
+      String motivo;
+      if(!validarConfigModo(modo,motivo)){
+        cfgEnsayo[modo]=respaldo;
+        mensaje("CONFIG. RECHAZADA",motivo.c_str());
+        continue;
+      }
+      guardarConfigModo(modo);
+      respaldo=cfgEnsayo[modo];
+      mensaje("CAMBIOS GUARDADOS","CORRECTAMENTE");
+      continue;
     }
   }
 }
 
-// Lectura real de tension para la pantalla.
-// INA219 solo mide DC. En AC se informa claramente que no corresponde usarlo.
-static String textoTensionINA219() {
-  if (tipoMedicion == "AC") {
-    float v = leerTensionAC();
-    if (!isfinite(v)) return "NO DISPONIBLE";
-    return String(v, 2) + " V";
-  }
-  if (!ina219OK) return "NO DISPONIBLE";
-  float v = ina219.getBusVoltage_V();
-  if (isnan(v) || isinf(v)) return "LECTURA INVALIDA";
-  return String(v, 2) + " V";
+static String textoTensionActual() {
+  float v=leerTensionActualV();
+  if(!isfinite(v))return "NO DISPONIBLE";
+  return String(v,2)+" V";
 }
-
+static String textoCorrienteActual() {
+  float a=leerCorrienteINA219A();
+  if(!isfinite(a))return (tipoMedicion=="AC")?"NO DISP. (AC)":"NO DISPONIBLE";
+  return String(a,3)+" A";
+}
 static void actualizarLineaTension() {
-  escribirLinea(1, String("TENSION: ") + textoTensionINA219());
+  escribirLinea(1,String("TENSION: ")+textoTensionActual());
+}
+static void actualizarLineaCorriente() {
+  escribirLinea(2,String("CORRIENTE: ")+textoCorrienteActual());
 }
 
-// Control coordinado de los dos reles de carga.
-// R1 y R2 son activos en LOW. Esta activacion es SOLO de logica:
-// no conectar potencia, fuente de ensayo ni carga real.
+// Bloqueo permanente de potencia hasta validar sensores, pulsador,
+// cableado, lampara serie, relays y etapa de carga en banco.
 static void activarRelesCarga(bool activar) {
   (void)activar;
-  // BLOQUEO DE SEGURIDAD V4.0.1: no activar R1/R2 hasta validar la etapa de potencia.
-  digitalWrite(PIN_RELE_1, RELES_OFF);
-  digitalWrite(PIN_RELE_2, RELES_OFF);
+  digitalWrite(PIN_RELE_1,RELES_OFF);
+  digitalWrite(PIN_RELE_2,RELES_OFF);
 }
 
 static bool solicitarParadaPorJoystick() {
-  if (digitalRead(PIN_SW) != LOW) return false;
+  if(digitalRead(PIN_SW)!=LOW)return false;
   delay(35);
-  if (digitalRead(PIN_SW) != LOW) return false;
-  while (digitalRead(PIN_SW) == LOW) {
-    atenderServidorWeb();
-    delay(5);
-  }
+  if(digitalRead(PIN_SW)!=LOW)return false;
+  while(digitalRead(PIN_SW)==LOW){atenderServidorWeb();delay(5);}
   delay(120);
   return true;
 }
 
-// MANUAL: R1 y R2 activos mientras se mantiene apretado GPIO13.
-// La pantalla actualiza tension continuamente; corriente queda NO DISPONIBLE
-// hasta validar los ACS712. No se inventa un resultado de ensayo.
-static void esperarPulsadorManual() {
-  pinMode(PIN_PULSADOR_MANUAL, INPUT_PULLUP);
+static void mostrarBloqueoEnsayo(byte modo,const String& motivo) {
   activarRelesCarga(false);
-
-  int ultimaLectura = digitalRead(PIN_PULSADOR_MANUAL);
-  int estadoEstable = ultimaLectura;
-  unsigned long instanteCambio = millis();
-  const unsigned long inicioManual = millis();
-  unsigned long ultimaPantalla = 0;
-  bool alternarInfo = false;
-
-  auto mostrarEstado = [](int estado) {
-    escribirLinea(0, "MODO MANUAL");
-    actualizarLineaTension();
-    escribirLinea(2, (estado == PULSADOR_ACTIVO)
-      ? "ESTADO: CARGA ON"
-      : "ESTADO: CARGA OFF");
-    escribirLinea(3, "SW: VOLVER");
-  };
-
-  activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
-  registrarSD("MANUAL", "INICIO", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", 0, "MODO_HOMBRE_MUERTO");
-  mostrarEstado(estadoEstable);
-  while (true) {
-    atenderServidorWeb();
-
-    int lectura = digitalRead(PIN_PULSADOR_MANUAL);
-    if (lectura != ultimaLectura) {
-      ultimaLectura = lectura;
-      instanteCambio = millis();
-    }
-
-    if (lectura != estadoEstable &&
-        (millis() - instanteCambio) >= 35UL) {
-      estadoEstable = lectura;
-      activarRelesCarga(estadoEstable == PULSADOR_ACTIVO);
-      registrarSD("MANUAL", "CAMBIO_ESTADO", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - inicioManual) / 1000UL, "PULSADOR");
-      mostrarEstado(estadoEstable);
-      Serial.println(estadoEstable == PULSADOR_ACTIVO
-        ? "MANUAL: R1=ON R2=ON" : "MANUAL: R1=OFF R2=OFF");
-      ultimaPantalla = millis();
-    }
-
-    if (millis() - ultimaPantalla >= 1000UL) {
-      ultimaPantalla = millis();
-      actualizarLineaTension();
-      registrarSD("MANUAL", "MUESTRA", estadoEstable == PULSADOR_ACTIVO ? "ON" : "OFF", (millis() - inicioManual) / 1000UL, "REGISTRO_PERIODICO_1S");
-      alternarInfo = !alternarInfo;
-      if (alternarInfo) {
-        escribirLinea(2, "CORRIENTE: NO DISP.");
-      } else {
-        escribirLinea(2, (estadoEstable == PULSADOR_ACTIVO)
-          ? "ESTADO: CARGA ON" : "ESTADO: CARGA OFF");
-      }
-    }
-
-    if (solicitarParadaPorJoystick()) {
-      activarRelesCarga(false);
-      registrarSD("MANUAL", "FIN", "OFF", (millis() - inicioManual) / 1000UL, "DETENIDO_POR_JOYSTICK");
-      return;
-    }
-    delay(3);
-  }
-}
-
-// CICLICO: conmuta R1 y R2 según los tiempos ON/OFF configurados.
-static void ejecutarCiclico() {
-  const uint32_t total = cfgEnsayo[2].tiempoTotal;
-  const uint32_t tiempoOn = cfgEnsayo[2].tiempoOn;
-  const uint32_t tiempoOff = cfgEnsayo[2].tiempoOff;
-  const uint32_t ciclo = tiempoOn + tiempoOff;
-
-  if (total == 0 || ciclo == 0 || tiempoOn == 0) {
-    activarRelesCarga(false);
-    mensaje("CONFIGURAR CICLICO", "TIEMPOS ON/OFF");
-    return;
-  }
-
-  const unsigned long inicio = millis();
-  unsigned long ultimaPantalla = 0;
-  unsigned long ultimoRegistro = inicio;
-  const uint32_t intervaloLog = cfgEnsayo[2].intervaloRegistro == 0 ? 1UL : cfgEnsayo[2].intervaloRegistro;
-  bool mostrarAyuda = false;
-  registrarSD("CICLICO", "INICIO", "OFF", 0, "REGISTRO_INICIADO");
-  while ((millis() - inicio) < (unsigned long)total * 1000UL) {
-    atenderServidorWeb();
-    const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
-    const bool faseON = (transcurrido % ciclo) < tiempoOn;
-    activarRelesCarga(faseON);
-    if (millis() - ultimoRegistro >= (unsigned long)intervaloLog * 1000UL) {
-      ultimoRegistro = millis();
-      registrarSD("CICLICO", "MUESTRA", faseON ? "ON" : "OFF", transcurrido, "REGISTRO_PERIODICO");
-    }
-
-    if (millis() - ultimaPantalla >= 500UL) {
-      ultimaPantalla = millis();
-      escribirLinea(0, "MODO CICLICO");
-      actualizarLineaTension();
-      escribirLinea(2, faseON ? "ESTADO: CARGA ON" : "ESTADO: CARGA OFF");
-      mostrarAyuda = !mostrarAyuda;
-      escribirLinea(3, mostrarAyuda
-        ? String("TIEMPO: ") + formatoTiempo(transcurrido)
-        : "SW: DETENER");
-    }
-
-    if (solicitarParadaPorJoystick()) break;
-    delay(10);
-  }
-  activarRelesCarga(false);
-  registrarSD("CICLICO", "FIN", "OFF", (millis() - inicio) / 1000UL, "FIN_O_DETENCION");
-}
-
-// DIRECTO: mantiene R1 y R2 activos durante el tiempo configurado.
-static void ejecutarDirecto() {
-  const uint32_t total = cfgEnsayo[3].tiempoTotal;
-  if (total == 0) {
-    activarRelesCarga(false);
-    mensaje("CONFIGURAR DIRECTO", "TIEMPO TOTAL");
-    return;
-  }
-
-  const unsigned long inicio = millis();
-  unsigned long ultimaPantalla = 0;
-  unsigned long ultimoRegistro = inicio;
-  const uint32_t intervaloLog = cfgEnsayo[3].intervaloRegistro == 0 ? 1UL : cfgEnsayo[3].intervaloRegistro;
-  bool mostrarAyuda = false;
-  activarRelesCarga(true);
-  registrarSD("DIRECTO", "INICIO", "ON", 0, "REGISTRO_INICIADO");
-  while ((millis() - inicio) < (unsigned long)total * 1000UL) {
-    atenderServidorWeb();
-    const uint32_t transcurridoRegistro = (uint32_t)((millis() - inicio) / 1000UL);
-    if (millis() - ultimoRegistro >= (unsigned long)intervaloLog * 1000UL) {
-      ultimoRegistro = millis();
-      registrarSD("DIRECTO", "MUESTRA", "ON", transcurridoRegistro, "REGISTRO_PERIODICO");
-    }
-
-    if (millis() - ultimaPantalla >= 500UL) {
-      ultimaPantalla = millis();
-      const uint32_t transcurrido = (uint32_t)((millis() - inicio) / 1000UL);
-      escribirLinea(0, "MODO DIRECTO");
-      actualizarLineaTension();
-      escribirLinea(2, "ESTADO: CARGA ON");
-      mostrarAyuda = !mostrarAyuda;
-      escribirLinea(3, mostrarAyuda
-        ? String("TIEMPO: ") + formatoTiempo(transcurrido)
-        : "SW: DETENER");
-    }
-
-    if (solicitarParadaPorJoystick()) break;
-    delay(10);
-  }
-  activarRelesCarga(false);
-  registrarSD("DIRECTO", "FIN", "OFF", (millis() - inicio) / 1000UL, "FIN_O_DETENCION");
-}
-
-static void mostrarBloqueoEnsayo(byte modo) {
-  (void)modo;
-  activarRelesCarga(false);
-  registrarSD("AUTOMATICO", "BLOQUEADO", "OFF", 0, "FALTA_VALIDAR_SENSORES");
-  mensaje("AUTOMATICO BLOQUEADO", "FALTA VALIDAR SENSORES");
-  mensaje("POTENCIA DESACTIVADA", "SIN CARGA CONECTADA");
+  registrarSD(String(nombresModo[modo]),"BLOQUEADO","OFF",0,motivo);
+  mensaje("ENSAYO BLOQUEADO",motivo.c_str());
+  mensaje("R1/R2 DESACTIVADOS","VALIDAR HARDWARE");
 }
 
 void menuEnsayos(byte modoInicial) {
-  if (modoInicial > 3) modoInicial = 0;
-  byte modo = modoInicial;
-  modoActualWeb = String(nombresModo[modo]);
-
-  while (true) {
+  if(modoInicial>3)modoInicial=0;
+  byte modo=modoInicial;
+  modoActualWeb=String(nombresModo[modo]);
+  while(true){
     cargarConfigModo(modo);
-    modoActualWeb = String(nombresModo[modo]);
-    const char* const op[] = {"INICIAR", "CONFIGURACION", "VOLVER"};
-    String titulo = "MODO " + String(nombresModo[modo]);
-    int n = menuLista(titulo.c_str(), op, 3);
+    const char* const op[]={"INICIAR","CONFIGURACION","VOLVER"};
+    String titulo="MODO "+String(nombresModo[modo]);
+    int n=menuLista(titulo.c_str(),op,3);
+    if(n==2){activarRelesCarga(false);modoActualWeb="SIN ENSAYO";return;}
+    if(n==1){configurarModo(modo);continue;}
 
-    if (n == 2) {
-      detenerRelesSeguro();
-      return;
+    String motivo;
+    if(!validarConfigModo(modo,motivo)){mostrarBloqueoEnsayo(modo,motivo);continue;}
+    float esperadoMin,esperadoMax;
+    rangoEsperadoModo(modo,esperadoMin,esperadoMax);
+    if(tipoMedicion=="AC"){
+      if(esperadoMax>LIMITE_TENSION_AC){mostrarBloqueoEnsayo(modo,"MAXIMO AC: 60 V");continue;}
+      if(!ads1115OK){mostrarBloqueoEnsayo(modo,"ADS1115 NO DISP.");continue;}
+      if(!seleccionarRangoAC(esperadoMin,esperadoMax)){mostrarBloqueoEnsayo(modo,"FUERA DE RANGO ZMPT");continue;}
+    }else{
+      if(esperadoMax>LIMITE_TENSION_DC){mostrarBloqueoEnsayo(modo,"MAXIMO DC: 26 V");continue;}
+      if(!ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
     }
-    if (n == 1) {
-      configurarModo(modo);
-      continue;
-    }
+    if(modo==0 && tipoMedicion=="DC" && !ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
 
-    // Seleccionar rango AC antes de iniciar. R1/R2 siguen bloqueados.
-    prepararRelesModo();
-    if (tipoMedicion == "AC") {
-      if (!seleccionarRangoAC(cfgEnsayo[modo].tensionEsperadaMin, cfgEnsayo[modo].tensionEsperadaMax)) {
-        mensaje("FUERA DE RANGO", "REVISAR CONFIG. AC");
-        detenerRelesSeguro();
-        continue;
-      }
-      if (!ads1115OK) {
-        mensaje("ADS1115", "NO DISPONIBLE");
-        detenerRelesSeguro();
-        continue;
-      }
-    }
-
-    // Las pruebas de potencia permanecen bloqueadas hasta validar hardware.
-    if (modo == 0) {
-      // AUTOMATICO sigue bloqueado hasta validar sensores.
-      mostrarBloqueoEnsayo(modo);
-    } else {
-      activarRelesCarga(false);
-      mensaje("ETAPA BLOQUEADA", "SIN ENSAYO DE CARGA");
-    }
-
-    detenerRelesSeguro();
+    // La medicion y configuracion quedan implementadas, pero no se aplica
+    // carga: la etapa R1/R2 sigue interbloqueada hasta validacion fisica.
+    String detalle="CONFIG OK; POTENCIA BLOQUEADA; V="+textoTensionActual()+"; I="+textoCorrienteActual();
+    mostrarBloqueoEnsayo(modo,detalle);
+    activarRelesCarga(false);
   }
 }
