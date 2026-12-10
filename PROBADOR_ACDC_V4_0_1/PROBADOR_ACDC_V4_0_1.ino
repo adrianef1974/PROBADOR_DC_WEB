@@ -87,8 +87,8 @@ static void prepararRelesModo() {
   aplicarSeleccionMedicion();
 }
 
-// Parada segura acordada: carga desconectada, lampara serie insertada,
-// AC seleccionado y rango AC alto. No se activa ninguna etapa de potencia.
+// Parada segura: carga desconectada, lampara serie insertada,
+// se conserva AC/DC elegido y R4 vuelve al rango alto. Sin potencia.
 static void detenerRelesSeguro() {
   digitalWrite(PIN_RELE_2, RELES_OFF);
   digitalWrite(PIN_RELE_1, RELES_OFF);
