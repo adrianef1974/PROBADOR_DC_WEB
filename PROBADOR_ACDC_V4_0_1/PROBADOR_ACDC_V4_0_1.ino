@@ -43,6 +43,7 @@ void menuRestaurar();
 void menuInfo();
 void inicializarModuloZMPT();
 static float leerTensionAC();
+float leerCorrienteINA219A();
 static void guardarConfigZmpt();
 static void menuConfigRangosZMPT();
 
