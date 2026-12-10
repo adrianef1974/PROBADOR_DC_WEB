@@ -1,38 +1,55 @@
-PROBADOR AC/DC V4.0.1 - BASE MODULAR DERIVADA
+PROBADOR AC/DC V4.0.1
 Repositorio: adrianef1974/PROBADOR_DC_WEB
-Rama base: probador-dc-v4-web-liviana-20261208
 Rama de trabajo: probador-acdc-v4.0.1-20261210
+Base: probador-dc-v4-web-liviana-20261208
 
-CONTENIDO
-- PROBADOR_DC_V4_MODULAR.ino: inicializacion, hardware comun y navegador de menus.
-- 01 a 12: modulos separados por menu/funcion.
+ARCHIVOS
+- PROBADOR_ACDC_V4_0_1.ino: inicializacion, hardware comun y menus.
+- 01 a 13: menus, funciones comunes y servidor web.
+- 14_MODULO_ZMPT_ADS1115.ino: ADS1115, dos ZMPT101B, rangos y factores.
 
 INSTALACION
-1. Descargar el ZIP de esta rama desde GitHub (Code > Download ZIP).
-2. Extraer la carpeta PROBADOR_DC_V4_MODULAR.
-3. Abrir PROBADOR_DC_V4_MODULAR.ino con Arduino IDE.
-4. Instalar las bibliotecas LiquidCrystal_I2C y Adafruit INA219.
-5. Seleccionar una placa ESP32 Dev Module y el puerto correcto.
+1. Descargar esta rama desde GitHub (Code > Download ZIP).
+2. Abrir PROBADOR_ACDC_V4_0_1/PROBADOR_ACDC_V4_0_1.ino en Arduino IDE.
+3. Instalar LiquidCrystal_I2C, Adafruit INA219 y Adafruit ADS1X15.
+4. Seleccionar ESP32 Dev Module y el puerto correcto.
 
 HARDWARE / PINES
-LCD I2C: SDA 21, SCL 22.
-Joystick: VRX 34, VRY 35, SW 32.
-microSD SPI: CS 4, SCK 18, MISO 19, MOSI 23.
-Reles: GPIO 16, 17, 26, 27. Entradas activas LOW; HIGH = apagado.
-INA219: bus I2C compartido.
+- LCD I2C: SDA 21, SCL 22; direccion detectada automaticamente 0x27/0x3F.
+- Joystick: VRX 34, VRY 35, SW 32.
+- microSD SPI: CS 4, SCK 18, MISO 19, MOSI 23.
+- Reles activos LOW: R1=16, R2=17, R3=26, R4=27.
+- INA219 por I2C compartido.
+- ADS1115 I2C 0x48: A0=ZMPT bajo; A1=ZMPT alto.
+- R3: AC en HIGH/NC y DC en LOW.
+- R4: rango alto en HIGH/NC y rango bajo en LOW.
 
-SEGURIDAD Y ESTADO
-- Esta entrega es una BASE MODULAR DE INTERFAZ, no el firmware final del probador.
-- No ejecuta ensayos reales ni controla MOSFET/carga de potencia.
-- No conmuta reles desde los menus; al arrancar fija las cuatro salidas en HIGH.
-- INA219 y microSD se detectan al iniciar; si no estan disponibles se informa.
-- ADS1115, ACS712, ZMPT101B, calibraciones, guardado, registros, restauracion y funciones avanzadas siguen pendientes de integracion/validacion.
-- El selector AC/DC guarda la seleccion de interfaz; no implica medicion AC/DC implementada.
-- No se declaran funciones probadas por el solo hecho de estar incluidas en esta base.
+FUNCIONES IMPLEMENTADAS EN ESTA REVISION
+- Inicializacion y deteccion del ADS1115 en 0x48.
+- Configuracion independiente de tension minima, maxima y factor para cada ZMPT.
+- Guardado persistente de rangos y factores en Preferences/NVS.
+- Rango esperado minimo/maximo configurable por cada modo de ensayo.
+- Antes de iniciar un ensayo AC se exige que el intervalo completo esperado quede dentro de un unico rango ZMPT.
+- Se rechazan rangos solapados, limites compartidos, huecos, intervalos invertidos o no cubiertos. En caso de error R4 vuelve a HIGH/rango alto y aparece FUERA DE RANGO.
+- Lectura RMS de los canales ADS1115 y aplicacion del factor correspondiente.
+- Monitor web: muestra tension INA219 para DC o lectura ZMPT para AC cuando el ADS1115 esta disponible.
+- Diagnostico ADS1115 actualizado.
+
+VALORES INICIALES
+- ZMPT bajo: 3 a 48 V; ZMPT alto: 50 a 250 V.
+- Factores iniciales: 1.000 para ambos.
+- Estos rangos son valores iniciales de configuracion, no una calibracion certificada. El rango alto debe verificarse con el variac y los factores deben calibrarse experimentalmente. No se cargaron los factores experimentales anteriores como calibracion final.
+
+SEGURIDAD / LIMITACIONES
+- R1 y R2 quedan permanentemente en HIGH/apagados desde el firmware de esta revision. Los ensayos de carga siguen bloqueados.
+- R3 solo selecciona AC/DC; R4 solo selecciona el rango de medicion AC.
+- El bloqueo de potencia se mantiene hasta validar sensores, pulsador de seguridad, cableado y etapa de carga.
+- La lectura RMS y los factores requieren validacion contra instrumento de referencia antes de considerarse medicion calibrada.
+- La seleccion de rango se basa en la tension esperada configurada, no en deteccion automatica de tension de entrada.
+- ACS712 y LM34 siguen pendientes de integracion.
+- La microSD esta detectada en pruebas anteriores; lectura/escritura y registros deben validarse en esta version.
 
 VALIDACION
-No se ha compilado ni probado fisicamente esta rama. Revisar y compilar en Arduino IDE antes de conectar hardware. Probar primero solo LCD/joystick, luego INA219 y microSD por separado. Mantener desconectada la etapa de potencia durante estas pruebas.
+Esta rama no fue compilada ni probada fisicamente durante su edicion. Instalar las bibliotecas indicadas y compilar antes de cargar al ESP32. Probar primero LCD/joystick, ADS1115 y canales analogicos con baja tension aislada. Mantener desconectada toda etapa de potencia. Los rangos/factores y la seleccion R4 requieren pruebas de banco antes de uso real.
 
-
-VERSION 4.0.1
-Esta carpeta es una copia independiente de la ultima base modular seleccionada para continuar el desarrollo. La V4.0.0 y su carpeta original permanecen intactas. Los cambios funcionales de rangos ZMPT y factores independientes se implementaran y validaran en esta version, sin habilitar etapas de potencia.
+La V4.0.0 y la rama base modular permanecen intactas.
