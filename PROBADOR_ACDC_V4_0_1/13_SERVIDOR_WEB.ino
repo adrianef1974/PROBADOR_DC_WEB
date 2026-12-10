@@ -103,13 +103,13 @@ static bool webNombreValido(const String& n) {
 }
 
 static void webEnviarEstado() {
-  bool dc=(tipoMedicion=="DC");
-  bool disponible=dc && ina219OK;
+  float v = NAN;
+  if (tipoMedicion == "DC" && ina219OK) v = ina219.getBusVoltage_V();
+  else if (tipoMedicion == "AC" && ads1115OK) v = leerTensionAC();
   String j="{\"tipo\":\""+webEscaparJSON(tipoMedicion)+"\",";
   j+="\"modo\":\""+webEscaparJSON(modoActualWeb)+"\",";
   j+="\"tension\":";
-  if(disponible){float v=ina219.getBusVoltage_V();if(!isnan(v)&&!isinf(v))j+=String(v,3);else j+="null";}
-  else j+="null";
+  if(isfinite(v)) j+=String(v,3); else j+="null";
   j+="}";
   servidorWeb.send(200,"application/json; charset=utf-8",j);
 }
