@@ -20,7 +20,7 @@ struct ConfigZmpt {
 };
 
 static ConfigZmpt cfgZmptBajo = {3.0f, 48.0f, 1.0f};
-static ConfigZmpt cfgZmptAlto = {50.0f, 250.0f, 1.0f};
+static ConfigZmpt cfgZmptAlto = {50.0f, 60.0f, 1.0f};
 
 static void cargarConfigZmpt() {
   prefsZmpt.begin("zmptcfg", true);
@@ -28,9 +28,13 @@ static void cargarConfigZmpt() {
   cfgZmptBajo.tensionMax = prefsZmpt.getFloat("bmax", 48.0f);
   cfgZmptBajo.factor = prefsZmpt.getFloat("bfac", 1.0f);
   cfgZmptAlto.tensionMin = prefsZmpt.getFloat("amin", 50.0f);
-  cfgZmptAlto.tensionMax = prefsZmpt.getFloat("amax", 250.0f);
+  cfgZmptAlto.tensionMax = prefsZmpt.getFloat("amax", 60.0f);
   cfgZmptAlto.factor = prefsZmpt.getFloat("afac", 1.0f);
   prefsZmpt.end();
+
+  // Este firmware tiene limite absoluto AC de 60 V: recortar rangos heredados mayores.
+  if (cfgZmptAlto.tensionMax > 60.0f) cfgZmptAlto.tensionMax = 60.0f;
+  if (cfgZmptAlto.tensionMin >= 60.0f) cfgZmptAlto.tensionMin = 50.0f;
 
   // Rechazar datos corruptos y volver a valores iniciales conservadores.
   if (!isfinite(cfgZmptBajo.tensionMin) || !isfinite(cfgZmptBajo.tensionMax) ||
@@ -147,10 +151,10 @@ static void menuConfigRangosZMPT() {
     }
     switch (n) {
       case 0: cfgZmptBajo.tensionMin = editarDecimal("ZMPT BAJO MIN.", cfgZmptBajo.tensionMin, 0.5f, 500.0f, "V"); break;
-      case 1: cfgZmptBajo.tensionMax = editarDecimal("ZMPT BAJO MAX.", cfgZmptBajo.tensionMax, 0.5f, 500.0f, "V"); break;
+      case 1: cfgZmptBajo.tensionMax = editarDecimal("ZMPT BAJO MAX.", cfgZmptBajo.tensionMax, 0.5f, 60.0f, "V"); break;
       case 2: cfgZmptBajo.factor = editarDecimal("FACTOR ZMPT BAJO", cfgZmptBajo.factor, 0.1f, 1000.0f, "x"); break;
-      case 3: cfgZmptAlto.tensionMin = editarDecimal("ZMPT ALTO MIN.", cfgZmptAlto.tensionMin, 0.5f, 1000.0f, "V"); break;
-      case 4: cfgZmptAlto.tensionMax = editarDecimal("ZMPT ALTO MAX.", cfgZmptAlto.tensionMax, 0.5f, 1000.0f, "V"); break;
+      case 3: cfgZmptAlto.tensionMin = editarDecimal("ZMPT ALTO MIN.", cfgZmptAlto.tensionMin, 0.5f, 60.0f, "V"); break;
+      case 4: cfgZmptAlto.tensionMax = editarDecimal("ZMPT ALTO MAX.", cfgZmptAlto.tensionMax, 0.5f, 60.0f, "V"); break;
       case 5: cfgZmptAlto.factor = editarDecimal("FACTOR ZMPT ALTO", cfgZmptAlto.factor, 0.1f, 1000.0f, "x"); break;
     }
   }
