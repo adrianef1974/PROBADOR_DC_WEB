@@ -149,7 +149,7 @@ static ConfigModoEnsayo valoresIniciales(byte modo) {
 
 static void cargarConfigModo(byte modo) {
   cfgEnsayo[modo] = valoresIniciales(modo);
-  String p = "m" + String(modo);
+  String p = "m" + String(modo) + ((tipoMedicion == "AC") ? "a" : "d");
   prefsEnsayo.begin("probador", true);
   cfgEnsayo[modo].tensionNominal = prefsEnsayo.getFloat((p+"nom").c_str(), cfgEnsayo[modo].tensionNominal);
   cfgEnsayo[modo].toleranciaPct = prefsEnsayo.getFloat((p+"tol").c_str(), cfgEnsayo[modo].toleranciaPct);
