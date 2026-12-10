@@ -37,7 +37,7 @@ FUNCIONES IMPLEMENTADAS EN RAMA DE INTEGRACION
 - Si una configuracion supera el limite absoluto se rechaza y se conserva la ultima configuracion guardada.
 - Antes de iniciar se lee la tension real y se bloquea si no hay lectura, supera 60 VCA/26 VCC o queda fuera del intervalo configurado.
 - Al seleccionar DC, la pantalla de confirmacion muestra tension y corriente leidas por INA219.
-- INA219 configurado con setCalibration_32V_2A(); se lee corriente DC con getCurrent_mA().
+- INA219 configurado con setCalibration_32V_2A(); se lee corriente DC con getCurrent_mA(). El rango configurable de corriente queda limitado a 2,00 A con esta calibracion.
 - El monitor web muestra corriente DC cuando el INA219 esta disponible. En AC la corriente sigue NO DISPONIBLE.
 - Rangos del ZMPT alto limitados a 60 V; se conservan los dos canales ZMPT existentes hasta cerrar la decision de usar uno o dos.
 - La medicion de temperatura sigue NO DISPONIBLE hasta integrar y calibrar LM34.
