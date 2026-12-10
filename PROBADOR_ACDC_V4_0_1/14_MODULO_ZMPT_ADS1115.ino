@@ -78,6 +78,11 @@ static bool seleccionarRangoAC(float esperadoMin, float esperadoMax) {
   if (!isfinite(esperadoMin) || !isfinite(esperadoMax) ||
       esperadoMin <= 0 || esperadoMax <= esperadoMin) return false;
 
+  // Los dos rangos deben estar separados: ni solapamiento ni limite compartido.
+  const bool rangosSeparados = (cfgZmptBajo.tensionMax < cfgZmptAlto.tensionMin) ||
+                               (cfgZmptAlto.tensionMax < cfgZmptBajo.tensionMin);
+  if (!rangosSeparados) return false;
+
   const bool dentroBajo = esperadoMin >= cfgZmptBajo.tensionMin &&
                           esperadoMax <= cfgZmptBajo.tensionMax;
   const bool dentroAlto = esperadoMin >= cfgZmptAlto.tensionMin &&
@@ -130,6 +135,7 @@ static void menuConfigRangosZMPT() {
     if (n == 6) {
       if (cfgZmptBajo.tensionMin <= 0 || cfgZmptBajo.tensionMax <= cfgZmptBajo.tensionMin ||
           cfgZmptAlto.tensionMin <= 0 || cfgZmptAlto.tensionMax <= cfgZmptAlto.tensionMin ||
+          !((cfgZmptBajo.tensionMax < cfgZmptAlto.tensionMin) || (cfgZmptAlto.tensionMax < cfgZmptBajo.tensionMin)) ||
           cfgZmptBajo.factor <= 0 || cfgZmptAlto.factor <= 0) {
         mensaje("CONFIG ZMPT", "VALORES INVALIDOS");
       } else {
