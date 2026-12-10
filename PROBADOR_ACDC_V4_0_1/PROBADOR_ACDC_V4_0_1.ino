@@ -40,6 +40,7 @@ void menuConfigTecnica();
 void menuMemoria();
 void menuRestaurar();
 void menuInfo();
+void inicializarModuloZMPT();
 
 // Se habilita primero el pull-up y despues la salida en nivel inactivo.
 // Esto reduce la posibilidad de que una entrada activa LOW quede flotando
@@ -116,6 +117,7 @@ void setup() {
     lcd->init(); lcd->backlight(); lcdOK = true;
   }
   ina219OK = ina219.begin();
+  inicializarModuloZMPT();
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
