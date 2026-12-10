@@ -141,7 +141,7 @@ void setup() {
 
   // R1/R2 apagados; R3 conserva AC/DC elegido y R4 vuelve a rango alto.
   detenerRelesSeguro();
-  Serial.println("SEGURIDAD: R1=OFF R2=OFF R3=AC R4=RANGO ALTO");
+  Serial.println(String("SEGURIDAD: R1=OFF R2=OFF R3=") + tipoMedicion + " R4=RANGO ALTO");
 
   delay(900);
 }
