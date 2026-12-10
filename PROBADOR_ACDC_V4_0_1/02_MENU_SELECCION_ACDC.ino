@@ -6,22 +6,31 @@ static void mostrarConfirmacionACDC(const char* tipo) {
         ? String(ina219.getBusVoltage_V(), 2) + " V"
         : String("NO DISPONIBLE");
       escribirLinea(1, String("TENSION: ") + v);
-      escribirLinea(2, "R3: DC (ACTIVO LOW)");
+      float corriente = leerCorrienteINA219A();
+      escribirLinea(2, isfinite(corriente)
+        ? String("CORRIENTE: ") + String(corriente, 3) + " A"
+        : "CORRIENTE: NO DISP.");
+      escribirLinea(3, "R3: DC  SW: CONT");
     } else {
       escribirLinea(1, "INA219 NO MIDE AC");
-      escribirLinea(2, "R3: AC (REPOSO HIGH)");
+      escribirLinea(2, ads1115OK ? "ADS1115: DETECTADO" : "ADS1115: NO DISP.");
+      escribirLinea(3, "R3: AC  SW: CONT");
     }
-    escribirLinea(3, "SW: CONTINUAR");
   } else {
     Serial.println(String("SELECCION: ") + tipo);
     if (tipoMedicion == "DC") {
       Serial.println(ina219OK
         ? String("TENSION: ") + String(ina219.getBusVoltage_V(), 2) + " V"
         : String("TENSION: NO DISPONIBLE"));
-      Serial.println("R3: DC (ACTIVO LOW)");
+      float corriente = leerCorrienteINA219A();
+      Serial.println(isfinite(corriente)
+        ? String("CORRIENTE: ") + String(corriente, 3) + " A"
+        : String("CORRIENTE: NO DISP."));
+      Serial.println("R3: DC");
     } else {
       Serial.println("INA219 NO MIDE AC");
-      Serial.println("R3: AC (REPOSO HIGH)");
+      Serial.println(ads1115OK ? "ADS1115: DETECTADO" : "ADS1115: NO DISP.");
+      Serial.println("R3: AC");
     }
   }
 
