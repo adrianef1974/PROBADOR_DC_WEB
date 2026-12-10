@@ -61,6 +61,7 @@ void inicializarModuloZMPT() {
   ads1115OK = ads1115.begin(0x48, &Wire);
   if (ads1115OK) {
     ads1115.setGain(GAIN_TWOTHIRDS);
+    ads1115.setDataRate(RATE_ADS1115_860SPS);
     Serial.println("ADS1115: DETECTADO EN 0x48");
   } else {
     Serial.println("ADS1115: NO DISPONIBLE EN 0x48");
