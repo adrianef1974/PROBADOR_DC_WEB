@@ -137,8 +137,7 @@ void setup() {
 
 void loop() {
   // R1 y R2 se mantienen apagados en los menus.
-  // Solo los modos MANUAL, CICLICO y DIRECTO pueden activarlos
-  // durante la prueba LOGICA, sin potencia ni carga conectadas.
+  // R1 y R2 permanecen bloqueados en esta version hasta validar la etapa de potencia.
   atenderServidorWeb();
   menuPrincipal();
 }
