@@ -43,7 +43,7 @@ static void cargarConfigZmpt() {
   }
   if (!isfinite(cfgZmptAlto.tensionMin) || !isfinite(cfgZmptAlto.tensionMax) ||
       cfgZmptAlto.tensionMin <= 0 || cfgZmptAlto.tensionMax <= cfgZmptAlto.tensionMin) {
-    cfgZmptAlto = {50.0f, 250.0f, 1.0f};
+    cfgZmptAlto = {50.0f, 60.0f, 1.0f};
   }
   if (!isfinite(cfgZmptBajo.factor) || cfgZmptBajo.factor <= 0 || cfgZmptBajo.factor > 10000) cfgZmptBajo.factor = 1.0f;
   if (!isfinite(cfgZmptAlto.factor) || cfgZmptAlto.factor <= 0 || cfgZmptAlto.factor > 10000) cfgZmptAlto.factor = 1.0f;
