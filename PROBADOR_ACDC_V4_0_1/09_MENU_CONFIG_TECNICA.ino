@@ -18,6 +18,10 @@ void menuConfigTecnica() {
     } else if (n == 7) {
       guardarConfigZmpt();
       mensaje("CONFIG. TECNICA", "CAMBIOS GUARDADOS");
+    } else if (n == 1) {
+      mensaje("LIMITE TENSION DC", "MAXIMO 26.00 V");
+    } else if (n == 3) {
+      mensaje("LIMITE TENSION AC", "MAXIMO 60.00 V");
     } else {
       mensaje("CONFIG. TECNICA", "PENDIENTE DE MODULO");
     }
