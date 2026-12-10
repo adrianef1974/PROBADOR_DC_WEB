@@ -41,7 +41,7 @@ VALORES INICIALES
 - Estos rangos son valores iniciales de configuracion, no una calibracion certificada. El rango alto debe verificarse con el variac y los factores deben calibrarse experimentalmente. No se cargaron los factores experimentales anteriores como calibracion final.
 
 SEGURIDAD / LIMITACIONES
-- R1 y R2 quedan permanentemente en HIGH/apagados desde el firmware de esta revision. Los ensayos de carga siguen bloqueados.
+- Durante los modos de ensayo, R1 y R2 quedan en HIGH/apagados y los ensayos de carga siguen bloqueados. El menu CONFIG. GPIO conserva la prueba manual individual de reles; no usarla con una etapa de potencia conectada.
 - R3 solo selecciona AC/DC; R4 solo selecciona el rango de medicion AC.
 - El bloqueo de potencia se mantiene hasta validar sensores, pulsador de seguridad, cableado y etapa de carga.
 - La lectura RMS y los factores requieren validacion contra instrumento de referencia antes de considerarse medicion calibrada.
