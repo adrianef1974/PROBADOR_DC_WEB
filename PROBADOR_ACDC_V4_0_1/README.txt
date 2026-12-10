@@ -1,6 +1,6 @@
 PROBADOR AC/DC V4.0.1
 Repositorio: adrianef1974/PROBADOR_DC_WEB
-Rama de trabajo: probador-acdc-v4.0.1-20261210
+Rama de trabajo: probador-acdc-v4.0.1-implementacion-20261210
 Base: probador-dc-v4-web-liviana-20261208
 
 ARCHIVOS
@@ -62,7 +62,7 @@ FUNCIONES IMPLEMENTADAS EN ESTA REVISION
 - Diagnostico ADS1115 actualizado.
 
 VALORES INICIALES
-- ZMPT bajo: 3 a 48 V; ZMPT alto: 50 a 250 V.
+- ZMPT bajo: 3 a 48 V; ZMPT alto: 50 a 60 V (limite absoluto AC de esta revision).
 - Factores iniciales: 1.000 para ambos.
 - Estos rangos son valores iniciales de configuracion, no una calibracion certificada. El rango alto debe verificarse con el variac y los factores deben calibrarse experimentalmente. No se cargaron los factores experimentales anteriores como calibracion final.
 
