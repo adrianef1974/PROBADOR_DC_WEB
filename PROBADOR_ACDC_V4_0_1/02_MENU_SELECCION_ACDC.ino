@@ -1,3 +1,5 @@
+#include <math.h>
+
 static void mostrarConfirmacionACDC(const char* tipo) {
   if (lcdOK) {
     escribirLinea(0, String("SELECCION: ") + tipo);
