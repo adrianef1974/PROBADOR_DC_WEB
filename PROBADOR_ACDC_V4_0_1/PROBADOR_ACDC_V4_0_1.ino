@@ -92,9 +92,9 @@ static void prepararRelesModo() {
 static void detenerRelesSeguro() {
   digitalWrite(PIN_RELE_2, RELES_OFF);
   digitalWrite(PIN_RELE_1, RELES_OFF);
-  digitalWrite(PIN_RELE_3, HIGH); // AC en reposo (contacto NC).
+  // Conserva el tipo elegido; solo devuelve la etapa de carga a estado seguro.
+  digitalWrite(PIN_RELE_3, (tipoMedicion == "DC") ? LOW : HIGH);
   digitalWrite(PIN_RELE_4, HIGH); // Rango AC alto (contacto NC).
-  tipoMedicion = "AC";
 }
 
 void setup() {
@@ -121,6 +121,10 @@ void setup() {
     lcd->init(); lcd->backlight(); lcdOK = true;
   }
   ina219OK = ina219.begin();
+  if (ina219OK) {
+    // Misma calibracion de referencia usada en el ensayo INA219 de 5,5 V.
+    ina219.setCalibration_32V_2A();
+  }
   inicializarModuloZMPT();
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
@@ -131,8 +135,11 @@ void setup() {
   wifiConectarGuardadas();
   iniciarServidorWeb();
 
-  // Reafirmar el estado seguro DESPUES de inicializar LCD, SD y Wi-Fi.
-  // R1 y R2 siempre quedan apagados; R3=AC y R4=rango alto.
+  // Seleccion obligatoria AC/DC al terminar la secuencia Wi-Fi.
+  // La seleccion tambien queda disponible desde el menu principal.
+  menuSeleccionACDC();
+
+  // R1/R2 apagados; R3 conserva AC/DC elegido y R4 vuelve a rango alto.
   detenerRelesSeguro();
   Serial.println("SEGURIDAD: R1=OFF R2=OFF R3=AC R4=RANGO ALTO");
 
