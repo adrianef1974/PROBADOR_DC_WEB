@@ -10,7 +10,7 @@
 
 static Adafruit_ADS1115 ads1115;
 static Preferences prefsZmpt;
-static bool ads1115OK = false;
+
 static bool rangoACAltoSeleccionado = true;
 
 struct ConfigZmpt {
@@ -56,7 +56,7 @@ static void guardarConfigZmpt() {
   prefsZmpt.end();
 }
 
-static void inicializarModuloZMPT() {
+void inicializarModuloZMPT() {
   cargarConfigZmpt();
   ads1115OK = ads1115.begin(0x48, &Wire);
   if (ads1115OK) {
