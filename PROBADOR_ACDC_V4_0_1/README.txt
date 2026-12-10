@@ -24,6 +24,32 @@ HARDWARE / PINES
 - R3: AC en HIGH/NC y DC en LOW.
 - R4: rango alto en HIGH/NC y rango bajo en LOW.
 
+FUNCIONES IMPLEMENTADAS EN RAMA DE INTEGRACION
+- Menu principal ordenado: TIPO DE ENSAYO, MODO, WIFI, CONFIGURACION, INFO.
+- Seleccion AC/DC obligatoria despues de la secuencia Wi-Fi y disponible tambien desde el menu principal.
+- La seleccion AC/DC se conserva al volver del estado seguro; R3 queda en la posicion correspondiente.
+- Limites absolutos de tension: 60 VCA y 26 VCC. Se validan al guardar y antes de iniciar.
+- Configuraciones separadas por tipo AC/DC para cada modo.
+- AUTOMATICO: tension nominal y tolerancia porcentual; rango calculado nominal +/- tolerancia.
+- MANUAL: tension minima/maxima, tolerancia porcentual y corriente minima/maxima.
+- CICLICO: tiempo total, ON/OFF, tension min/max, corriente min/max, temperatura maxima e intervalo SD; sin tolerancia.
+- DIRECTO: tiempo total, tension min/max, corriente min/max, temperatura maxima e intervalo SD; sin tolerancia.
+- Si una configuracion supera el limite absoluto se rechaza y se conserva la ultima configuracion guardada.
+- INA219 configurado con setCalibration_32V_2A(); se lee corriente DC con getCurrent_mA().
+- El monitor web muestra corriente DC cuando el INA219 esta disponible. En AC la corriente sigue NO DISPONIBLE.
+- Rangos del ZMPT alto limitados a 60 V; se conservan los dos canales ZMPT existentes hasta cerrar la decision de usar uno o dos.
+- La medicion de temperatura sigue NO DISPONIBLE hasta integrar y calibrar LM34.
+
+LIMITACIONES QUE SIGUEN BLOQUEADAS
+- R1 y R2 permanecen siempre apagados. Ningun modo aplica carga ni ejecuta pruebas de potencia reales.
+- AUTOMATICO todavia no ejecuta la secuencia de tres mediciones ni la regla de mayoria: el inicio queda bloqueado por seguridad.
+- No se habilito ACS712 ni corriente AC; INA219 solo mide corriente DC.
+- No se habilito temperatura LM34.
+- No se implemento calibracion fina INA219/ZMPT ni se cargaron los factores experimentales como calibracion certificada.
+- Los valores de tension y corriente deben contrastarse con multimetro/instrumento de referencia antes de usarse.
+- La calibracion 32V/2A es la usada en la prueba de referencia, no certifica el rango real de corriente continua del modulo instalado.
+- Esta rama requiere compilacion Arduino IDE y pruebas de banco con baja tension aislada antes de cargar al ESP32. No conectar red AC ni etapa de potencia.
+
 FUNCIONES IMPLEMENTADAS EN ESTA REVISION
 - Inicializacion y deteccion del ADS1115 en 0x48.
 - Configuracion independiente de tension minima, maxima y factor para cada ZMPT.
