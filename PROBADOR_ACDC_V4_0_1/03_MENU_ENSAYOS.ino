@@ -142,7 +142,10 @@ static ConfigModoEnsayo valoresIniciales(byte modo) {
   c.temperaturaMax = 80.0f;
   c.intervaloRegistro = 60;
   if (modo == 0) {
-    c.tensionNominal = (tipoMedicion == "AC") ? 12.0f : 12.0f;
+    c.tensionNominal = 12.0f;
+  } else if (modo == 1) {
+    // El margen de tolerancia debe caber dentro del limite absoluto.
+    c.tensionMax = limiteTensionActual() / (1.0f + c.toleranciaPct / 100.0f);
   }
   return c;
 }
