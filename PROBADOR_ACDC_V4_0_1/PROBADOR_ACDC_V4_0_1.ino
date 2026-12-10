@@ -20,6 +20,7 @@ const int RELES_OFF = HIGH; // Modulo de reles activo en LOW.
 LiquidCrystal_I2C* lcd = nullptr;
 Adafruit_INA219 ina219;
 bool lcdOK = false, ina219OK = false, sdOK = false;
+bool ads1115OK = false;
 String tipoMedicion = "AC";
 
 int menuLista(const char* titulo, const char* const opciones[], int cantidad);
@@ -41,6 +42,9 @@ void menuMemoria();
 void menuRestaurar();
 void menuInfo();
 void inicializarModuloZMPT();
+static float leerTensionAC();
+static void guardarConfigZmpt();
+static void menuConfigRangosZMPT();
 
 // Se habilita primero el pull-up y despues la salida en nivel inactivo.
 // Esto reduce la posibilidad de que una entrada activa LOW quede flotando
