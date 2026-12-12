@@ -494,8 +494,47 @@ static bool solicitarParadaPorJoystick() {
   return true;
 }
 
-static bool hombreMuertoActivo() {
-  return digitalRead(PIN_PULSADOR_HOMBRE_MUERTO) == LOW;
+// Espera una pulsacion breve del boton INICIO (GPIO13).
+// Una vez aceptada, el ensayo continua sin mantener el boton presionado.
+// El pulsador del joystick permite cancelar antes de iniciar.
+static bool esperarPulsacionInicio() {
+  escribirLinea(0, "ENSAYO PREPARADO");
+  escribirLinea(1, "PULSE BOTON INICIO");
+  escribirLinea(2, "GPIO 13");
+  escribirLinea(3, "SW: CANCELAR");
+
+  while (true) {
+    atenderServidorWeb();
+
+    if (digitalRead(PIN_SW) == LOW) {
+      delay(35);
+      if (digitalRead(PIN_SW) == LOW) {
+        while (digitalRead(PIN_SW) == LOW) {
+          atenderServidorWeb();
+          delay(5);
+        }
+        delay(120);
+        escribirLinea(0, "INICIO CANCELADO");
+        escribirLinea(1, "");
+        escribirLinea(2, "");
+        escribirLinea(3, "");
+        delay(700);
+        return false;
+      }
+    }
+
+    if (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+      delay(35);
+      if (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+        while (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+          atenderServidorWeb();
+          delay(5);
+        }
+        return true;
+      }
+    }
+    delay(5);
+  }
 }
 
 static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
@@ -543,10 +582,6 @@ static bool ejecutarEnsayoAutomatico() {
   const ConfigModoEnsayo &c = cfgEnsayo[0];
   byte aprobados = 0;
   for (byte prueba = 1; prueba <= 3; prueba++) {
-    if (!hombreMuertoActivo()) {
-      mensaje("MANTENGA PULSADOR", "HOMBRE MUERTO");
-      return false;
-    }
     activarRelesCarga(true);
     unsigned long inicio = millis();
     float v=NAN, a=NAN, t=NAN;
@@ -554,7 +589,7 @@ static bool ejecutarEnsayoAutomatico() {
     bool lecturasOK = true;
     while (millis() - inicio < 1200UL) {
       atenderServidorWeb();
-      if (!hombreMuertoActivo() || solicitarParadaPorJoystick()) {
+      if (solicitarParadaPorJoystick()) {
         activarRelesCarga(false);
         return false;
       }
@@ -594,12 +629,6 @@ static void ejecutarEnsayoContinuo(byte modo) {
   registrarSD(String(nombresModo[modo]),"INICIO","OFF",0,"INICIO DE ENSAYO");
   modoActualWeb=String(nombresModo[modo]);
 
-  if (!hombreMuertoActivo()) {
-    mensaje("MANTENGA PULSADOR", "HOMBRE MUERTO");
-    registrarSD(String(nombresModo[modo]),"FIN","OFF",0,"NO SE MANTUVO PULSADOR");
-    return;
-  }
-
   if (modo==1 || modo==3) {
     activarRelesCarga(true);
     cargaActiva=true;
@@ -609,7 +638,6 @@ static void ejecutarEnsayoContinuo(byte modo) {
     atenderServidorWeb();
     uint32_t ahora=millis();
     uint32_t transcurrido=ahora-inicio;
-    if (!hombreMuertoActivo()) { motivo="PULSADOR LIBERADO"; break; }
     if (solicitarParadaPorJoystick()) { motivo="DETENIDO POR USUARIO"; break; }
     if (modo>=2 && transcurrido >= c.tiempoTotal*1000UL) { motivo="TIEMPO COMPLETADO"; break; }
 
@@ -697,8 +725,8 @@ void menuEnsayos(byte modoInicial) {
       if (!isfinite(t)) { mostrarBloqueoEnsayo(modo,"LM35 NO DISPONIBLE"); continue; }
     }
 
-    if (!hombreMuertoActivo()) {
-      mensaje("MANTENGA PULSADOR", "HOMBRE MUERTO");
+    if (!esperarPulsacionInicio()) {
+      modoActualWeb="SIN ENSAYO";
       continue;
     }
     if (modo==0) ejecutarEnsayoAutomatico();
