@@ -124,7 +124,7 @@ static ConfigModoEnsayo valoresIniciales(byte modo) {
   c.tensionNominal = 12.0f;
   c.toleranciaPct = 5.0f;
   c.tensionMin = 10.0f;
-  c.tensionMax = (tipoMedicion == "AC") ? 60.0f : 26.0f;
+  c.tensionMax = (tipoMedicion == "AC") ? LIMITE_TENSION_AC : LIMITE_TENSION_DC;
   c.corrienteMin = 0.0f;
   c.corrienteMax = 2.0f;
   c.tiempoTotal = 8UL * 3600UL;
