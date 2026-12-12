@@ -1,5 +1,5 @@
 /*
-  PROBADOR AC/DC V4.0.1
+  PROBADOR AC/DC V4.0.2
   ESP32 DevKit V1 / LCD 20x4 I2C / joystick
   Firmware integrado. R1/R2 se controlan desde los modos de ensayo y menu GPIO.
 */
@@ -143,7 +143,7 @@ void setup() {
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
   inicializarCarpetasRegistrosSD();
 
-  mensaje("PROBADOR AC/DC", "VERSION 4.0.1");
+  mensaje("PROBADOR AC/DC", "VERSION 4.0.2");
   bool wifiConectado = wifiConectarGuardadas();
   if (!wifiConectado) wifiLevantarAP(); // AP local de respaldo si no conecta a una red guardada.
   iniciarServidorWeb();
