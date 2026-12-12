@@ -563,7 +563,7 @@ static void mostrarResultadoEnsayo(byte modo, uint32_t numero, const String& res
   escribirLinea(0, String(nombresModo[modo]) + " - RESULTADO");
   escribirLinea(1, resultado);
   escribirLinea(2, String("PRUEBA N: ") + numero);
-  escribirLinea(3, "SW: SALIR / INICIO: REP");
+  escribirLinea(3, "SW SALIR INICIO REP");
 }
 
 static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
@@ -733,7 +733,8 @@ static bool ejecutarEnsayoContinuo(byte modo, uint32_t numeroPrueba) {
         activarRelesCarga(debeActivar);
         cargaActiva=debeActivar;
         registrarSD("CICLICO",debeActivar?"CARGA_ON":"CARGA_OFF",
-                    debeActivar?"ON":"OFF",transcurrido/1000UL,"CAMBIO DE CICLO");
+                    debeActivar?"ON":"OFF",transcurrido/1000UL,
+                    String("PRUEBA ")+numeroPrueba+";CAMBIO DE CICLO");
       }
     }
 
@@ -757,7 +758,8 @@ static bool ejecutarEnsayoContinuo(byte modo, uint32_t numeroPrueba) {
     if (c.intervaloRegistro>0 && ahora-ultimoRegistro>=c.intervaloRegistro*1000UL) {
       ultimoRegistro=ahora;
       registrarSD(String(nombresModo[modo]),"MUESTRA",
-                  cargaActiva?"ON":"OFF",transcurrido/1000UL,"REGISTRO PERIODICO");
+                  cargaActiva?"ON":"OFF",transcurrido/1000UL,
+                  String("PRUEBA ")+numeroPrueba+";REGISTRO PERIODICO");
     }
     delay(20);
   }
