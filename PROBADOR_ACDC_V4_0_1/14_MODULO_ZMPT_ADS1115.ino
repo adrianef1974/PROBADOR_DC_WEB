@@ -173,8 +173,11 @@ float leerCorrienteACS_A() {
 }
 
 static float factorBaseZMPT(float v) {
-  if (v<ZMPT_MIN_EXPERIMENTAL || v>ZMPT_MAX_EXPERIMENTAL) return NAN;
   const int n=sizeof(tablaZmpt)/sizeof(tablaZmpt[0]);
+  // Para la iteracion inicial se saturan extremos; la lectura final
+  // sigue bloqueada si el resultado real queda fuera de 2.6..12.4 V.
+  if (v<=tablaZmpt[0].voltios) return tablaZmpt[0].factor;
+  if (v>=tablaZmpt[n-1].voltios) return tablaZmpt[n-1].factor;
   for (int i=0;i<n-1;i++) {
     if (v>=tablaZmpt[i].voltios && v<=tablaZmpt[i+1].voltios) {
       float t=(v-tablaZmpt[i].voltios)/(tablaZmpt[i+1].voltios-tablaZmpt[i].voltios);
