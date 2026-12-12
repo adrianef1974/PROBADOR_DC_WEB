@@ -35,11 +35,6 @@ static float limiteTensionActual() {
   return (tipoMedicion == "AC") ? LIMITE_TENSION_AC : LIMITE_TENSION_DC;
 }
 
-float leerCorrienteACS_A() {
-  // Compatibilidad temporal con referencias antiguas: INA219 NO mide corriente.
-  return leerCorrienteACS_A();
-}
-
 static float leerTensionActualV() {
   if (tipoMedicion == "AC") return leerTensionAC();
   return leerTensionDC();
