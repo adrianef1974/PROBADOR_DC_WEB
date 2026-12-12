@@ -1,7 +1,6 @@
 /*
   CALIBRACION INDEPENDIENTE DE TENSION Y CORRIENTE AC/DC.
-  Los valores se guardan en Preferences/NVS. Temperatura queda NO DISPONIBLE
-  hasta integrar y validar el LM34.
+  La opcion TEMPERATURA muestra la lectura actual del LM35 en ADS A2.
 */
 void menuCalibracion() {
   const char* const op[] = {
@@ -37,7 +36,11 @@ void menuCalibracion() {
       if(calibrarCeroACS()) mensaje("CERO ACS712","GUARDADO");
       else mensaje("CERO ACS712","ERROR ADS1115");
     } else if(n==5) {
-      mensaje("TEMPERATURA","NO DISPONIBLE: LM34");
+      float t = leerTemperaturaLM35C();
+      if (isfinite(t)) {
+        String valor = String(t, 1) + " C";
+        mensaje("TEMPERATURA LM35", valor.c_str());
+      } else mensaje("LM35", "NO DISPONIBLE A2");
     }
   }
 }
