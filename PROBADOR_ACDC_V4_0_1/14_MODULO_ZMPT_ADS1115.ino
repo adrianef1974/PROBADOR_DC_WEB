@@ -28,26 +28,26 @@ static const PuntoZmpt tablaZmpt[] = {
 
 static float acsCeroAdc_V = 0.0f;
 static float acsRuidoAdc_V = 0.0f;
-static float acsSensDC_VA = ACS_SENS_DC_DEF;
-static float acsSensAC_VA = ACS_SENS_AC_DEF;
-static float acsFactorDivisor = 1.0f; // Debe ajustarse a la relacion real del divisor.
-static float acsFiltroAlpha = 0.35f;
+float acsSensDC_VA = ACS_SENS_DC_DEF;
+float acsSensAC_VA = ACS_SENS_AC_DEF;
+float acsFactorDivisor = 1.0f; // Debe ajustarse a la relacion real del divisor.
+float acsFiltroAlpha = 0.35f;
 static float acsCorrienteDCFiltrada = NAN;
 static float acsCorrienteACFiltrada = NAN;
-static float zmptAjusteFactor = 1.0f;
-static float tensionDCFactor = 1.0f;
-static float tensionDCOffset = 0.0f;
-static uint16_t acsMuestras = ACS_MUESTRAS_DEF;
-static uint16_t adsSPS = 860;
-static bool acsCeroValido = false;
-static bool acsDivisorValidado = false;
+float zmptAjusteFactor = 1.0f;
+float tensionDCFactor = 1.0f;
+float tensionDCOffset = 0.0f;
+uint16_t acsMuestras = ACS_MUESTRAS_DEF;
+uint16_t adsSPS = 860;
+bool acsCeroValido = false;
+bool acsDivisorValidado = false;
 static float acsMediaActual_V = NAN;
 static float acsRmsActual_V = NAN;
 static float zmptRmsActual_V = NAN;
 static float zmptTensionActual_V = NAN;
 static float zmptFactorActual = NAN;
 
-static void aplicarVelocidadADS() {
+void aplicarVelocidadADS() {
   switch (adsSPS) {
     case 128: ads1115.setDataRate(RATE_ADS1115_128SPS); break;
     case 250: ads1115.setDataRate(RATE_ADS1115_250SPS); break;
@@ -84,7 +84,7 @@ static void cargarConfigAnalogica() {
   if (!isfinite(tensionDCOffset) || fabsf(tensionDCOffset)>5.0f) tensionDCOffset=0.0f;
 }
 
-static void guardarConfigAnalogica() {
+void guardarConfigAnalogica() {
   prefsAnalog.begin("analogv4", false);
   prefsAnalog.putFloat("acero",acsCeroAdc_V);
   prefsAnalog.putFloat("aruid",acsRuidoAdc_V);
