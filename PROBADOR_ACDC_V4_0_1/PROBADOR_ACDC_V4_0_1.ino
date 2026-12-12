@@ -53,6 +53,8 @@ void inicializarModuloZMPT();
 static float leerTensionAC();
 float leerCorrienteACS_A();
 static float leerTensionDC();
+static bool seleccionarRangoAC(float esperadoMin, float esperadoMax);
+static float editarDecimal(const char* titulo, float actual, float paso, float maximo, const char* unidad);
 
 // Se habilita primero el pull-up y despues la salida en nivel inactivo.
 // Esto reduce la posibilidad de que una entrada activa LOW quede flotando
