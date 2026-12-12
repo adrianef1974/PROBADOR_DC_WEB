@@ -21,6 +21,13 @@ LiquidCrystal_I2C* lcd = nullptr;
 Adafruit_INA219 ina219;
 bool lcdOK = false, ina219OK = false, sdOK = false;
 bool ads1115OK = false;\nbool lm34OK = false; // Sensor aun no integrado: permanece NO DISPONIBLE.
+extern float acsSensDC_VA, acsSensAC_VA, acsFactorDivisor, acsFiltroAlpha;
+extern float zmptAjusteFactor, tensionDCFactor, tensionDCOffset;
+extern uint16_t acsMuestras, adsSPS;
+extern bool acsCeroValido, acsDivisorValidado;
+void guardarConfigAnalogica();
+bool calibrarCeroACS();
+void aplicarVelocidadADS();
 String tipoMedicion = "AC";
 
 int menuLista(const char* titulo, const char* const opciones[], int cantidad);
