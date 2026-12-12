@@ -14,8 +14,10 @@ static void mostrarConfirmacionACDC(const char* tipo) {
         : "CORRIENTE: NO DISP.");
       escribirLinea(3, "R3: DC  SW: CONT");
     } else {
-      escribirLinea(1, "INA219 NO MIDE AC");
-      escribirLinea(2, ads1115OK ? "ADS1115: DETECTADO" : "ADS1115: NO DISP.");
+      float vac=leerTensionAC();
+      escribirLinea(1, isfinite(vac) ? String("TENSION AC: ")+String(vac,2)+" V" : "ZMPT: NO DISP./RANGO");
+      float corriente=leerCorrienteACS_A();
+      escribirLinea(2, isfinite(corriente) ? String("CORRIENTE: ")+String(corriente,3)+" A" : "ACS: CALIBRAR");
       escribirLinea(3, "R3: AC  SW: CONT");
     }
   } else {
@@ -30,8 +32,10 @@ static void mostrarConfirmacionACDC(const char* tipo) {
         : String("CORRIENTE: NO DISP."));
       Serial.println("R3: DC");
     } else {
-      Serial.println("INA219 NO MIDE AC");
-      Serial.println(ads1115OK ? "ADS1115: DETECTADO" : "ADS1115: NO DISP.");
+      float vac=leerTensionAC();
+      Serial.println(isfinite(vac) ? String("TENSION AC: ")+String(vac,2)+" V" : String("ZMPT: NO DISP./RANGO"));
+      float corriente=leerCorrienteACS_A();
+      Serial.println(isfinite(corriente) ? String("CORRIENTE: ")+String(corriente,3)+" A" : String("ACS: CALIBRAR"));
       Serial.println("R3: AC");
     }
   }
