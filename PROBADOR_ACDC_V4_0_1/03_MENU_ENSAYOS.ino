@@ -122,7 +122,7 @@ void inicializarCarpetasRegistrosSD() {
   }
 }
 
-static ConfigModoEnsayo valoresIniciales(byte modo) {
+static void valoresIniciales(byte modo) {
   ConfigModoEnsayo c = {};
   c.tensionNominal = 12.0f;
   c.toleranciaPct = (tipoMedicion == "AC") ? 3.0f : 5.0f;
@@ -141,11 +141,11 @@ static ConfigModoEnsayo valoresIniciales(byte modo) {
     // El margen de tolerancia debe caber dentro del limite absoluto.
     c.tensionMax = limiteTensionActual() / (1.0f + c.toleranciaPct / 100.0f);
   }
-  return c;
+  cfgEnsayo[modo] = c;
 }
 
 static void cargarConfigModo(byte modo) {
-  cfgEnsayo[modo] = valoresIniciales(modo);
+  valoresIniciales(modo);
   String p = "m" + String(modo) + ((tipoMedicion == "AC") ? "a" : "d");
   prefsEnsayo.begin("probador", true);
   cfgEnsayo[modo].tensionNominal = prefsEnsayo.getFloat((p+"nom").c_str(), cfgEnsayo[modo].tensionNominal);
