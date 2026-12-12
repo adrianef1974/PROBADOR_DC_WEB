@@ -14,7 +14,7 @@ const int PIN_SDA = 21, PIN_SCL = 22;
 const int PIN_VRX = 34, PIN_VRY = 35, PIN_SW = 32;
 const int PIN_PULSADOR_HOMBRE_MUERTO = 13; // NA a GND, INPUT_PULLUP, activo LOW.
 const int PIN_SD_CS = 4, PIN_SD_SCK = 18, PIN_SD_MISO = 19, PIN_SD_MOSI = 23;
-const int PIN_RELE_1 = 16, PIN_RELE_2 = 17, PIN_RELE_3 = 26, PIN_RELE_4 = 27;
+const int PIN_RELE_1 = 25, PIN_RELE_2 = 26, PIN_RELE_3 = 16, PIN_RELE_4 = 17;
 const int RELES_OFF = HIGH; // Modulo de reles activo en LOW.
 
 LiquidCrystal_I2C* lcd = nullptr;
@@ -43,7 +43,7 @@ void menuRestaurar();
 void menuInfo();
 void inicializarModuloZMPT();
 static float leerTensionAC();
-float leerCorrienteINA219A();
+float leerCorrienteACS_A();\nstatic float leerTensionDC();
 static void guardarConfigZmpt();
 static void menuConfigRangosZMPT();
 
@@ -78,7 +78,7 @@ static void aplicarSeleccionMedicion() {
   digitalWrite(PIN_RELE_1, RELES_OFF); // Nunca puentear la lampara en esta etapa.
   digitalWrite(PIN_RELE_2, RELES_OFF); // Nunca conectar la carga en esta etapa.
   digitalWrite(PIN_RELE_3, (tipoMedicion == "DC") ? LOW : HIGH);
-  digitalWrite(PIN_RELE_4, HIGH);     // Rango AC alto por defecto.
+  digitalWrite(PIN_RELE_4, RELES_OFF); // Reservado; siempre apagado.
 }
 
 // Prepara solo la seleccion de medicion. Las etapas de potencia quedan aisladas.
@@ -89,13 +89,13 @@ static void prepararRelesModo() {
 }
 
 // Parada segura: carga desconectada, lampara serie insertada,
-// se conserva AC/DC elegido y R4 vuelve al rango alto. Sin potencia.
+// se conserva AC/DC elegido y R4 queda apagado/reservado.
 static void detenerRelesSeguro() {
   digitalWrite(PIN_RELE_2, RELES_OFF);
   digitalWrite(PIN_RELE_1, RELES_OFF);
   // Conserva el tipo elegido; solo devuelve la etapa de carga a estado seguro.
   digitalWrite(PIN_RELE_3, (tipoMedicion == "DC") ? LOW : HIGH);
-  digitalWrite(PIN_RELE_4, HIGH); // Rango AC alto (contacto NC).
+  digitalWrite(PIN_RELE_4, RELES_OFF); // R4 reservado, sin segundo ZMPT.
 }
 
 void setup() {
@@ -142,7 +142,7 @@ void setup() {
 
   // R1/R2 apagados; R3 conserva AC/DC elegido y R4 vuelve a rango alto.
   detenerRelesSeguro();
-  Serial.println(String("SEGURIDAD: R1=OFF R2=OFF R3=") + tipoMedicion + " R4=RANGO ALTO");
+  Serial.println(String("GPIO RELÉS: R1=25 R2=26 R3=16 R4=17; R1/R2 OFF; R3=") + tipoMedicion + "; R4 RESERVADO");
 
   delay(900);
 }
