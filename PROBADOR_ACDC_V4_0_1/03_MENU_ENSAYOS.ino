@@ -528,10 +528,7 @@ static bool esperarPulsacionInicio(byte modo) {
 }
 
 static bool esperarRepetirOSalir(byte modo) {
-  escribirLinea(0, "ENSAYO FINALIZADO");
-  escribirLinea(1, "INICIO: REPETIR");
-  escribirLinea(2, String("MODO: ") + nombresModo[modo]);
-  escribirLinea(3, "SW: SALIR");
+  // Conserva en pantalla el resultado recien mostrado; solo espera INICIO o SW.
   while (true) {
     atenderServidorWeb();
     if (digitalRead(PIN_SW) == LOW) {
@@ -566,7 +563,7 @@ static void mostrarResultadoEnsayo(byte modo, uint32_t numero, const String& res
   escribirLinea(0, String(nombresModo[modo]) + " - RESULTADO");
   escribirLinea(1, resultado);
   escribirLinea(2, String("PRUEBA N: ") + numero);
-  escribirLinea(3, "INICIO: REPETIR");
+  escribirLinea(3, "SW: SALIR / INICIO: REP");
 }
 
 static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
