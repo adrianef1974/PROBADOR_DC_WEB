@@ -14,7 +14,13 @@ void menuDiagnostico() {
     else if (!acsDivisorValidado) mensaje("ACS712", "CONFIGURAR DIVISOR");
     else mensaje("ACS712", "CONFIGURADO");
   }
-  else if (n == 4) mensaje("TEMPERATURA", lm34OK ? "LM34 DISPONIBLE" : "NO DISPONIBLE: LM34");
+  else if (n == 4) {
+    float t = leerTemperaturaLM35C();
+    if (isfinite(t)) {
+      String valor = String(t, 1) + " C - ADS A2";
+      mensaje("LM35 DETECTADO", valor.c_str());
+    } else mensaje("LM35", "NO DISPONIBLE A2");
+  }
   else if (n == 5) mensaje("R1:25 R2:26", "R3:16 R4:17");
   else if (n == 6) mensaje("MICRO SD", sdOK ? "DETECTADA" : "NO DISPONIBLE");
   else if (n == 7) mensaje("WIFI", WiFi.status() == WL_CONNECTED ? "CONECTADO" : "DESCONECTADO");
