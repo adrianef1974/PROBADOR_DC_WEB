@@ -44,8 +44,6 @@ void menuInfo();
 void inicializarModuloZMPT();
 static float leerTensionAC();
 float leerCorrienteACS_A();\nstatic float leerTensionDC();
-static void guardarConfigZmpt();
-static void menuConfigRangosZMPT();
 
 // Se habilita primero el pull-up y despues la salida en nivel inactivo.
 // Esto reduce la posibilidad de que una entrada activa LOW quede flotando
