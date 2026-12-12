@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include <LiquidCrystal_I2C.h>
 #include <Adafruit_INA219.h>
+#include "00_CONFIG_MODO_ENSAYO.h"
 
 const int PIN_SDA = 21, PIN_SCL = 22;
 const int PIN_VRX = 34, PIN_VRY = 35, PIN_SW = 32;
