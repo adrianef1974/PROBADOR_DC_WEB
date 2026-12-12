@@ -44,7 +44,7 @@ static void registrarSD(const String& modo, const String& evento,
   if (!SD.exists("/REGISTROS")) SD.mkdir("/REGISTROS");
   if (!SD.exists(carpeta.c_str())) SD.mkdir(carpeta.c_str());
 
-  if (evento == "INICIO" || archivoEnsayoSD.length() == 0 || modoArchivoSD != modo) {
+  if (archivoEnsayoSD.length() == 0 || modoArchivoSD != modo) {
     archivoEnsayoSD = carpeta + "/ENSAYO_" + String(millis()) + ".csv";
     modoArchivoSD = modo;
   }
@@ -80,7 +80,7 @@ static void registrarSD(const String& modo, const String& evento,
   archivo.println(d);
   archivo.close();
 
-  if (evento == "FIN") {
+  if (evento == "CIERRE") {
     archivoEnsayoSD = "";
     modoArchivoSD = "";
   }
@@ -494,47 +494,79 @@ static bool solicitarParadaPorJoystick() {
   return true;
 }
 
-// Espera una pulsacion breve del boton INICIO (GPIO13).
-// Una vez aceptada, el ensayo continua sin mantener el boton presionado.
-// El pulsador del joystick permite cancelar antes de iniciar.
-static bool esperarPulsacionInicio() {
+// Espera INICIO. En MANUAL se conserva la pulsacion: debe mantenerse
+// presionado durante la prueba. En los demas modos basta una pulsacion breve.
+static bool esperarPulsacionInicio(byte modo) {
   escribirLinea(0, "ENSAYO PREPARADO");
-  escribirLinea(1, "PULSE BOTON INICIO");
-  escribirLinea(2, "GPIO 13");
+  escribirLinea(1, modo == 1 ? "MANTENGA INICIO" : "PULSE BOTON INICIO");
+  escribirLinea(2, modo == 1 ? "SOLTAR: DETENER" : "");
   escribirLinea(3, "SW: CANCELAR");
 
   while (true) {
     atenderServidorWeb();
-
     if (digitalRead(PIN_SW) == LOW) {
       delay(35);
       if (digitalRead(PIN_SW) == LOW) {
-        while (digitalRead(PIN_SW) == LOW) {
-          atenderServidorWeb();
-          delay(5);
-        }
+        while (digitalRead(PIN_SW) == LOW) { atenderServidorWeb(); delay(5); }
         delay(120);
-        escribirLinea(0, "INICIO CANCELADO");
-        escribirLinea(1, "");
-        escribirLinea(2, "");
-        escribirLinea(3, "");
-        delay(700);
         return false;
       }
     }
-
     if (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
       delay(35);
       if (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
-        while (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
-          atenderServidorWeb();
-          delay(5);
+        if (modo != 1) {
+          while (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+            atenderServidorWeb(); delay(5);
+          }
         }
         return true;
       }
     }
     delay(5);
   }
+}
+
+static bool esperarRepetirO salir(byte modo) {
+  escribirLinea(0, "ENSAYO FINALIZADO");
+  escribirLinea(1, "INICIO: REPETIR");
+  escribirLinea(2, String("MODO: ") + nombresModo[modo]);
+  escribirLinea(3, "SW: SALIR");
+  while (true) {
+    atenderServidorWeb();
+    if (digitalRead(PIN_SW) == LOW) {
+      delay(35);
+      if (digitalRead(PIN_SW) == LOW) {
+        while (digitalRead(PIN_SW) == LOW) { atenderServidorWeb(); delay(5); }
+        return false;
+      }
+    }
+    if (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+      delay(35);
+      if (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+        if (modo != 1) {
+          while (digitalRead(PIN_PULSADOR_INICIO) == LOW) {
+            atenderServidorWeb(); delay(5);
+          }
+        }
+        return true;
+      }
+    }
+    delay(5);
+  }
+}
+
+static void cerrarSesionEnsayoSD(byte modo) {
+  registrarSD(String(nombresModo[modo]), "CIERRE", "OFF", 0, "CIERRE DE SESION");
+  archivoEnsayoSD = "";
+  modoArchivoSD = "";
+}
+
+static void mostrarResultadoEnsayo(byte modo, uint32_t numero, const String& resultado) {
+  escribirLinea(0, String(nombresModo[modo]) + " - RESULTADO");
+  escribirLinea(1, resultado);
+  escribirLinea(2, String("PRUEBA N: ") + numero);
+  escribirLinea(3, "INICIO: REPETIR SW:SALIR");
 }
 
 static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
@@ -570,63 +602,69 @@ static void mostrarLecturasEnsayo(float v, float a, float t, byte modo,
   }
 }
 
-static void finalizarEnsayo(byte modo, const String &resultado, uint32_t inicio) {
+static void finalizarEnsayo(byte modo, const String &resultado, uint32_t inicio,
+                             uint32_t numeroPrueba) {
   activarRelesCarga(false);
-  registrarSD(String(nombresModo[modo]), "FIN", "OFF",
-              (millis() - inicio) / 1000UL, resultado);
+  registrarSD(String(nombresModo[modo]), "FIN_PRUEBA", "OFF",
+              (millis() - inicio) / 1000UL,
+              String("PRUEBA ") + numeroPrueba + ": " + resultado);
   modoActualWeb = "SIN ENSAYO";
-  mensaje("ENSAYO FINALIZADO", resultado.c_str());
+  mostrarResultadoEnsayo(modo, numeroPrueba, resultado);
 }
 
-static bool ejecutarEnsayoAutomatico() {
+static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
   const ConfigModoEnsayo &c = cfgEnsayo[0];
   byte aprobados = 0;
+  registrarSD("AUTOMATICO", "INICIO_PRUEBA", "OFF", 0,
+              String("PRUEBA ") + numeroPrueba);
   for (byte prueba = 1; prueba <= 3; prueba++) {
     activarRelesCarga(true);
     unsigned long inicio = millis();
-    float v=NAN, a=NAN, t=NAN;
-    String motivo;
-    bool lecturasOK = true;
     while (millis() - inicio < 1200UL) {
       atenderServidorWeb();
       if (solicitarParadaPorJoystick()) {
         activarRelesCarga(false);
+        registrarSD("AUTOMATICO", "CANCELADA", "OFF", prueba,
+                    String("PRUEBA ") + numeroPrueba + " CANCELADA");
+        modoActualWeb = "SIN ENSAYO";
         return false;
       }
       delay(20);
     }
-    v=leerTensionActualV();
-    a=leerCorrienteACS_A();
+    float v=leerTensionActualV();
+    float a=leerCorrienteACS_A();
     float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
     float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
     bool aprobado=isfinite(v)&&isfinite(a)&&v>=vmin&&v<=vmax&&
                   v<=limiteTensionActual()&&a<=c.corrienteMax;
     if (aprobado) aprobados++;
     activarRelesCarga(false);
-    registrarSD("AUTOMATICO","PRUEBA","OFF",prueba,
-                String("PRUEBA ")+prueba+(aprobado?":OK":":FUERA DE RANGO"));
+    registrarSD("AUTOMATICO","MEDICION","OFF",prueba,
+                String("PRUEBA ")+numeroPrueba+";MEDICION "+prueba+
+                (aprobado?";OK":";FUERA DE RANGO"));
     escribirLinea(0, String("AUTOMATICO ") + prueba + "/3");
     escribirLinea(1, isfinite(v) ? "V: "+String(v,2)+" V" : "V: NO DISP.");
     escribirLinea(2, isfinite(a) ? "I: "+String(a,3)+" A" : "I: NO DISP.");
     escribirLinea(3, String("APROBADOS: ")+aprobados);
     delay(700);
-    if (prueba==2 && aprobados==2) break; // La mayoria ya es concluyente.
-    if (prueba==2 && aprobados==0) break; // La tercera no puede cambiar el resultado.
+    if (prueba==2 && (aprobados==2 || aprobados==0)) break;
   }
   String resultado = aprobados >= 2 ? "MAYORIA: APROBADO" : "MAYORIA: NO APROBADO";
-  registrarSD("AUTOMATICO","RESULTADO","OFF",aprobados,resultado);
-  registrarSD("AUTOMATICO","FIN","OFF",aprobados,resultado);
-  mensaje("RESULTADO AUTOMATICO", resultado.c_str());
+  registrarSD("AUTOMATICO","RESULTADO","OFF",aprobados,
+              String("PRUEBA ")+numeroPrueba+";"+resultado);
+  modoActualWeb = "SIN ENSAYO";
+  mostrarResultadoEnsayo(0, numeroPrueba, resultado);
   return true;
 }
 
-static void ejecutarEnsayoContinuo(byte modo) {
+static bool ejecutarEnsayoContinuo(byte modo, uint32_t numeroPrueba) {
   const ConfigModoEnsayo &c=cfgEnsayo[modo];
-  const uint32_t inicio=millis();
-  uint32_t ultimaMuestra=0, ultimoRegistro=0;
-  bool cargaActiva=false;
-  String motivo;
-  registrarSD(String(nombresModo[modo]),"INICIO","OFF",0,"INICIO DE ENSAYO");
+  uint32_t inicio=millis(), ultimoTick=inicio;
+  uint32_t tiempoActivo=0, ultimaMuestra=0, ultimoRegistro=0;
+  bool cargaActiva=false, pausado=false, inicioBloqueado=false;
+  String motivo="DETENIDO POR USUARIO";
+  registrarSD(String(nombresModo[modo]),"INICIO_PRUEBA","OFF",0,
+              String("PRUEBA ")+numeroPrueba);
   modoActualWeb=String(nombresModo[modo]);
 
   if (modo==1 || modo==3) {
@@ -637,9 +675,54 @@ static void ejecutarEnsayoContinuo(byte modo) {
   while (true) {
     atenderServidorWeb();
     uint32_t ahora=millis();
-    uint32_t transcurrido=ahora-inicio;
-    if (solicitarParadaPorJoystick()) { motivo="DETENIDO POR USUARIO"; break; }
-    if (modo>=2 && transcurrido >= c.tiempoTotal*1000UL) { motivo="TIEMPO COMPLETADO"; break; }
+    uint32_t delta=ahora-ultimoTick;
+    ultimoTick=ahora;
+
+    if (solicitarParadaPorJoystick()) {
+      motivo="CANCELADO POR USUARIO";
+      break;
+    }
+
+    if (modo==1) {
+      // MANUAL: la carga permanece activa mientras INICIO siga presionado.
+      if (digitalRead(PIN_PULSADOR_INICIO)==HIGH) {
+        motivo="MANUAL DETENIDO AL SOLTAR INICIO";
+        break;
+      }
+    } else {
+      // CICLICO/DIRECTO: cada nueva pulsacion alterna PAUSA/REANUDAR.
+      bool botonBajo=(digitalRead(PIN_PULSADOR_INICIO)==LOW);
+      if (botonBajo && !inicioBloqueado) {
+        delay(35);
+        if (digitalRead(PIN_PULSADOR_INICIO)==LOW) {
+          pausado=!pausado;
+          inicioBloqueado=true;
+          if (pausado) {
+            activarRelesCarga(false);
+            cargaActiva=false;
+            registrarSD(String(nombresModo[modo]),"PAUSA","OFF",
+                        tiempoActivo/1000UL,"PAUSA POR INICIO");
+          } else {
+            if (modo==3) {
+              activarRelesCarga(true);
+              cargaActiva=true;
+            }
+            registrarSD(String(nombresModo[modo]),"REANUDAR",
+                        cargaActiva?"ON":"OFF",tiempoActivo/1000UL,
+                        "REANUDACION POR INICIO");
+          }
+        }
+      }
+      if (!botonBajo) inicioBloqueado=false;
+      if (pausado) { delay(10); continue; }
+    }
+
+    tiempoActivo+=delta;
+    uint32_t transcurrido=tiempoActivo;
+    if (modo>=2 && transcurrido >= c.tiempoTotal*1000UL) {
+      motivo="TIEMPO COMPLETADO";
+      break;
+    }
 
     if (modo==2) {
       uint32_t periodo=c.tiempoOn+c.tiempoOff;
@@ -657,15 +740,16 @@ static void ejecutarEnsayoContinuo(byte modo) {
       float v=NAN,a=NAN,t=NAN;
       if (!comprobarProtecciones(modo,cargaActiva,v,a,t,motivo)) break;
       if (modo==1) {
-        float vmin=cfgEnsayo[modo].tensionMin*(1.0f-cfgEnsayo[modo].toleranciaPct/100.0f);
-        float vmax=cfgEnsayo[modo].tensionMax*(1.0f+cfgEnsayo[modo].toleranciaPct/100.0f);
+        float vmin=c.tensionMin*(1.0f-c.toleranciaPct/100.0f);
+        float vmax=c.tensionMax*(1.0f+c.toleranciaPct/100.0f);
         if (v<vmin || v>vmax) { motivo="TENSION FUERA RANGO"; break; }
       } else if (modo>=2) {
-        if (v<cfgEnsayo[modo].tensionMin || v>cfgEnsayo[modo].tensionMax) {
+        if (v<c.tensionMin || v>c.tensionMax) {
           motivo="TENSION FUERA RANGO"; break;
         }
       }
       mostrarLecturasEnsayo(v,a,t,modo,transcurrido,cargaActiva);
+      if (pausado) escribirLinea(0,String(nombresModo[modo])+" - PAUSADO");
     }
 
     if (c.intervaloRegistro>0 && ahora-ultimoRegistro>=c.intervaloRegistro*1000UL) {
@@ -676,7 +760,8 @@ static void ejecutarEnsayoContinuo(byte modo) {
     delay(20);
   }
 
-  finalizarEnsayo(modo,motivo,inicio);
+  finalizarEnsayo(modo,motivo,inicio,numeroPrueba);
+  return motivo!="CANCELADO POR USUARIO";
 }
 
 static void mostrarBloqueoEnsayo(byte modo,const String& motivo) {
@@ -688,13 +773,21 @@ static void mostrarBloqueoEnsayo(byte modo,const String& motivo) {
 void menuEnsayos(byte modoInicial) {
   if (modoInicial>3) modoInicial=0;
   byte modo=modoInicial;
+  uint32_t contadorPruebas=0;
+  bool sesionAbierta=false;
+
   while (true) {
     cargarConfigModo(modo);
     modoActualWeb=String(nombresModo[modo]);
     const char* const op[]={"INICIAR","CONFIGURACION","VOLVER"};
     String titulo="MODO "+String(nombresModo[modo]);
     int n=menuLista(titulo.c_str(),op,3);
-    if (n==2) { activarRelesCarga(false); modoActualWeb="SIN ENSAYO"; return; }
+    if (n==2) {
+      activarRelesCarga(false);
+      if (sesionAbierta) cerrarSesionEnsayoSD(modo);
+      modoActualWeb="SIN ENSAYO";
+      return;
+    }
     if (n==1) { configurarModo(modo); continue; }
 
     String motivo;
@@ -725,13 +818,46 @@ void menuEnsayos(byte modoInicial) {
       if (!isfinite(t)) { mostrarBloqueoEnsayo(modo,"LM35 NO DISPONIBLE"); continue; }
     }
 
-    if (!esperarPulsacionInicio()) {
+    if (!esperarPulsacionInicio(modo)) {
       modoActualWeb="SIN ENSAYO";
       continue;
     }
-    if (modo==0) ejecutarEnsayoAutomatico();
-    else ejecutarEnsayoContinuo(modo);
-    activarRelesCarga(false);
-    modoActualWeb="SIN ENSAYO";
+
+    if (!sesionAbierta) {
+      contadorPruebas=0;
+      registrarSD(String(nombresModo[modo]),"APERTURA_SESION","OFF",0,
+                  "SESION DE ENSAYOS");
+      sesionAbierta=true;
+    }
+
+    bool repetir=true;
+    while (repetir) {
+      contadorPruebas++;
+      bool resultadoCompleto;
+      if (modo==0) {
+        resultadoCompleto=ejecutarEnsayoAutomatico(contadorPruebas);
+      } else {
+        resultadoCompleto=ejecutarEnsayoContinuo(modo,contadorPruebas);
+      }
+      activarRelesCarga(false);
+      modoActualWeb="SIN ENSAYO";
+
+      if (!resultadoCompleto) break;
+      repetir=esperarRepetirO salir(modo);
+    }
+
+    if (!repetir) {
+      cerrarSesionEnsayoSD(modo);
+      sesionAbierta=false;
+      contadorPruebas=0;
+    } else if (modo==1 || repetir==false) {
+      if (sesionAbierta) cerrarSesionEnsayoSD(modo);
+      sesionAbierta=false;
+      contadorPruebas=0;
+    } else if (!resultadoCompleto) {
+      if (sesionAbierta) cerrarSesionEnsayoSD(modo);
+      sesionAbierta=false;
+      contadorPruebas=0;
+    }
   }
 }
