@@ -1,161 +1,233 @@
 /*
-  MODULO 14 - ZMPT101B BAJO/ALTO + ADS1115
-  Canal A0: ZMPT rango bajo. Canal A1: ZMPT rango alto.
-  ADS1115 I2C 0x48. Factores independientes, persistentes en Preferences.
-  Los factores comienzan en 1.000 y requieren calibracion real.
+  MODULO 14 - ADS1115: ACS712 + ZMPT101B UNICO DE RANGO BAJO
+  ESP32 DevKit V1. Bus I2C compartido, ADS1115 0x48.
+  A0 = ACS712 acondicionado/dividido. A1 = ZMPT101B bajo.
+  INA219 queda exclusivamente para tension DC (modulo principal).
+  R4 NO se usa para seleccionar rango: solo existe un ZMPT.
 */
 #include <Adafruit_ADS1X15.h>
 #include <Preferences.h>
 #include <math.h>
 
 static Adafruit_ADS1115 ads1115;
-static Preferences prefsZmpt;
+static Preferences prefsAnalog;
 
-static bool rangoACAltoSeleccionado = true;
+static const byte ADS_ADDR = 0x48;
+static const byte ACS_CHANNEL = 0;   // A0
+static const byte ZMPT_CHANNEL = 1;  // A1
+static const uint16_t ACS_MUESTRAS_DEF = 430;
+static const float ACS_SENS_DC_DEF = 0.068f; // V/A experimental, OUT del sensor.
+static const float ACS_SENS_AC_DEF = 0.064f; // V/A provisional.
+static const float ZMPT_MIN_EXPERIMENTAL = 2.6f;
+static const float ZMPT_MAX_EXPERIMENTAL = 12.4f;
 
-struct ConfigZmpt {
-  float tensionMin;
-  float tensionMax;
-  float factor;
+struct PuntoZmpt { float voltios; float factor; };
+static const PuntoZmpt tablaZmpt[] = {
+  {2.6f,63.0f},{5.2f,75.0f},{6.4f,73.0f},{12.4f,79.0f}
 };
 
-static ConfigZmpt cfgZmptBajo = {3.0f, 48.0f, 1.0f};
-static ConfigZmpt cfgZmptAlto = {50.0f, 60.0f, 1.0f};
+static float acsCeroAdc_V = 0.0f;
+static float acsRuidoAdc_V = 0.0f;
+static float acsSensDC_VA = ACS_SENS_DC_DEF;
+static float acsSensAC_VA = ACS_SENS_AC_DEF;
+static float acsFactorDivisor = 1.0f; // Debe ajustarse a la relacion real del divisor.
+static float acsFiltroAlpha = 0.35f;
+static float acsCorrienteDCFiltrada = NAN;
+static float acsCorrienteACFiltrada = NAN;
+static float zmptAjusteFactor = 1.0f;
+static float tensionDCFactor = 1.0f;
+static float tensionDCOffset = 0.0f;
+static uint16_t acsMuestras = ACS_MUESTRAS_DEF;
+static uint16_t adsSPS = 860;
+static bool acsCeroValido = false;
+static bool acsDivisorValidado = false;
+static float acsMediaActual_V = NAN;
+static float acsRmsActual_V = NAN;
+static float zmptRmsActual_V = NAN;
+static float zmptTensionActual_V = NAN;
+static float zmptFactorActual = NAN;
 
-static void cargarConfigZmpt() {
-  prefsZmpt.begin("zmptcfg", true);
-  cfgZmptBajo.tensionMin = prefsZmpt.getFloat("bmin", 3.0f);
-  cfgZmptBajo.tensionMax = prefsZmpt.getFloat("bmax", 48.0f);
-  cfgZmptBajo.factor = prefsZmpt.getFloat("bfac", 1.0f);
-  cfgZmptAlto.tensionMin = prefsZmpt.getFloat("amin", 50.0f);
-  cfgZmptAlto.tensionMax = prefsZmpt.getFloat("amax", 60.0f);
-  cfgZmptAlto.factor = prefsZmpt.getFloat("afac", 1.0f);
-  prefsZmpt.end();
-
-  // Este firmware tiene limite absoluto AC de 60 V: recortar rangos heredados mayores.
-  if (cfgZmptAlto.tensionMax > 60.0f) cfgZmptAlto.tensionMax = 60.0f;
-  if (cfgZmptAlto.tensionMin >= 60.0f) cfgZmptAlto.tensionMin = 50.0f;
-
-  // Rechazar datos corruptos y volver a valores iniciales conservadores.
-  if (!isfinite(cfgZmptBajo.tensionMin) || !isfinite(cfgZmptBajo.tensionMax) ||
-      cfgZmptBajo.tensionMin <= 0 || cfgZmptBajo.tensionMax <= cfgZmptBajo.tensionMin) {
-    cfgZmptBajo = {3.0f, 48.0f, 1.0f};
+static void aplicarVelocidadADS() {
+  switch (adsSPS) {
+    case 128: ads1115.setDataRate(RATE_ADS1115_128SPS); break;
+    case 250: ads1115.setDataRate(RATE_ADS1115_250SPS); break;
+    case 475: ads1115.setDataRate(RATE_ADS1115_475SPS); break;
+    default: adsSPS=860; ads1115.setDataRate(RATE_ADS1115_860SPS); break;
   }
-  if (!isfinite(cfgZmptAlto.tensionMin) || !isfinite(cfgZmptAlto.tensionMax) ||
-      cfgZmptAlto.tensionMin <= 0 || cfgZmptAlto.tensionMax <= cfgZmptAlto.tensionMin) {
-    cfgZmptAlto = {50.0f, 60.0f, 1.0f};
-  }
-  if (!isfinite(cfgZmptBajo.factor) || cfgZmptBajo.factor <= 0 || cfgZmptBajo.factor > 10000) cfgZmptBajo.factor = 1.0f;
-  if (!isfinite(cfgZmptAlto.factor) || cfgZmptAlto.factor <= 0 || cfgZmptAlto.factor > 10000) cfgZmptAlto.factor = 1.0f;
 }
 
-static void guardarConfigZmpt() {
-  prefsZmpt.begin("zmptcfg", false);
-  prefsZmpt.putFloat("bmin", cfgZmptBajo.tensionMin);
-  prefsZmpt.putFloat("bmax", cfgZmptBajo.tensionMax);
-  prefsZmpt.putFloat("bfac", cfgZmptBajo.factor);
-  prefsZmpt.putFloat("amin", cfgZmptAlto.tensionMin);
-  prefsZmpt.putFloat("amax", cfgZmptAlto.tensionMax);
-  prefsZmpt.putFloat("afac", cfgZmptAlto.factor);
-  prefsZmpt.end();
+static void cargarConfigAnalogica() {
+  prefsAnalog.begin("analogv4", true);
+  acsCeroAdc_V = prefsAnalog.getFloat("acero", 0.0f);
+  acsRuidoAdc_V = prefsAnalog.getFloat("aruid", 0.0f);
+  acsSensDC_VA = prefsAnalog.getFloat("asdc", ACS_SENS_DC_DEF);
+  acsSensAC_VA = prefsAnalog.getFloat("asac", ACS_SENS_AC_DEF);
+  acsFactorDivisor = prefsAnalog.getFloat("adiv", 1.0f);
+  acsFiltroAlpha = prefsAnalog.getFloat("afilt", 0.35f);
+  acsMuestras = prefsAnalog.getUShort("amues", ACS_MUESTRAS_DEF);
+  adsSPS = prefsAnalog.getUShort("asps", 860);
+  zmptAjusteFactor = prefsAnalog.getFloat("zadj", 1.0f);
+  tensionDCFactor = prefsAnalog.getFloat("vdfac", 1.0f);
+  tensionDCOffset = prefsAnalog.getFloat("vdoff", 0.0f);
+  acsCeroValido = prefsAnalog.getBool("azok", false);
+  acsDivisorValidado = prefsAnalog.getBool("advok", false);
+  prefsAnalog.end();
+
+  if (!isfinite(acsSensDC_VA) || acsSensDC_VA < 0.001f || acsSensDC_VA > 1.0f) acsSensDC_VA=ACS_SENS_DC_DEF;
+  if (!isfinite(acsSensAC_VA) || acsSensAC_VA < 0.001f || acsSensAC_VA > 1.0f) acsSensAC_VA=ACS_SENS_AC_DEF;
+  if (!isfinite(acsFactorDivisor) || acsFactorDivisor < 1.0f || acsFactorDivisor > 20.0f) { acsFactorDivisor=1.0f; acsDivisorValidado=false; }
+  if (!isfinite(acsFiltroAlpha) || acsFiltroAlpha < 0.05f || acsFiltroAlpha > 1.0f) acsFiltroAlpha=0.35f;
+  if (acsMuestras < 80 || acsMuestras > 1000) acsMuestras=ACS_MUESTRAS_DEF;
+  if (adsSPS!=128 && adsSPS!=250 && adsSPS!=475 && adsSPS!=860) adsSPS=860;
+  if (!isfinite(zmptAjusteFactor) || zmptAjusteFactor<0.1f || zmptAjusteFactor>10.0f) zmptAjusteFactor=1.0f;
+  if (!isfinite(tensionDCFactor) || tensionDCFactor<0.5f || tensionDCFactor>1.5f) tensionDCFactor=1.0f;
+  if (!isfinite(tensionDCOffset) || fabsf(tensionDCOffset)>5.0f) tensionDCOffset=0.0f;
+}
+
+static void guardarConfigAnalogica() {
+  prefsAnalog.begin("analogv4", false);
+  prefsAnalog.putFloat("acero",acsCeroAdc_V);
+  prefsAnalog.putFloat("aruid",acsRuidoAdc_V);
+  prefsAnalog.putFloat("asdc",acsSensDC_VA);
+  prefsAnalog.putFloat("asac",acsSensAC_VA);
+  prefsAnalog.putFloat("adiv",acsFactorDivisor);
+  prefsAnalog.putFloat("afilt",acsFiltroAlpha);
+  prefsAnalog.putUShort("amues",acsMuestras);
+  prefsAnalog.putUShort("asps",adsSPS);
+  prefsAnalog.putFloat("zadj",zmptAjusteFactor);
+  prefsAnalog.putFloat("vdfac",tensionDCFactor);
+  prefsAnalog.putFloat("vdoff",tensionDCOffset);
+  prefsAnalog.putBool("azok",acsCeroValido);
+  prefsAnalog.putBool("advok",acsDivisorValidado);
+  prefsAnalog.end();
 }
 
 void inicializarModuloZMPT() {
-  cargarConfigZmpt();
-  ads1115OK = ads1115.begin(0x48, &Wire);
-  if (ads1115OK) {
-    ads1115.setGain(GAIN_TWOTHIRDS);
-    ads1115.setDataRate(RATE_ADS1115_860SPS);
-    Serial.println("ADS1115: DETECTADO EN 0x48");
-  } else {
+  cargarConfigAnalogica();
+  ads1115OK = ads1115.begin(ADS_ADDR, &Wire);
+  if (!ads1115OK) {
     Serial.println("ADS1115: NO DISPONIBLE EN 0x48");
+    return;
   }
-  digitalWrite(PIN_RELE_4, HIGH);
-  rangoACAltoSeleccionado = true;
+  ads1115.setGain(GAIN_ONE);
+  aplicarVelocidadADS();
+  Serial.println("ADS1115 OK: A0=ACS712 A1=ZMPT BAJO");
 }
 
-// Se exige que TODO el intervalo esperado quede dentro de un solo rango.
-// Los limites compartidos, solapamientos y huecos quedan bloqueados.
-static bool seleccionarRangoAC(float esperadoMin, float esperadoMax) {
-  digitalWrite(PIN_RELE_4, HIGH);
-  rangoACAltoSeleccionado = true;
+static float leerADSV(uint8_t canal) {
+  if (!ads1115OK || canal>3) return NAN;
+  int16_t cuenta=ads1115.readADC_SingleEnded(canal);
+  return ads1115.computeVolts(cuenta);
+}
 
-  if (!isfinite(esperadoMin) || !isfinite(esperadoMax) ||
-      esperadoMin <= 0 || esperadoMax <= esperadoMin) return false;
-
-  // Los dos rangos deben estar separados: ni solapamiento ni limite compartido.
-  const bool rangosSeparados = (cfgZmptBajo.tensionMax < cfgZmptAlto.tensionMin) ||
-                               (cfgZmptAlto.tensionMax < cfgZmptBajo.tensionMin);
-  if (!rangosSeparados) return false;
-
-  const bool dentroBajo = esperadoMin >= cfgZmptBajo.tensionMin &&
-                          esperadoMax <= cfgZmptBajo.tensionMax;
-  const bool dentroAlto = esperadoMin >= cfgZmptAlto.tensionMin &&
-                          esperadoMax <= cfgZmptAlto.tensionMax;
-
-  if (dentroBajo == dentroAlto) return false; // ambos o ninguno: ambiguo/no cubierto.
-
-  if (dentroBajo) {
-    digitalWrite(PIN_RELE_4, LOW); // R4 activo LOW: rango bajo.
-    rangoACAltoSeleccionado = false;
-  } else {
-    digitalWrite(PIN_RELE_4, HIGH); // NC: rango alto seguro.
-    rangoACAltoSeleccionado = true;
+static bool adquirirMediaRMS(uint8_t canal, float &media, float &rmsAC) {
+  if (!ads1115OK || canal>3) return false;
+  double suma=0.0, suma2=0.0;
+  for (uint16_t i=0;i<acsMuestras;i++) {
+    float v=leerADSV(canal);
+    if (!isfinite(v)) return false;
+    suma+=v; suma2+=(double)v*(double)v;
+    if ((i & 31)==0) atenderServidorWeb();
   }
+  media=(float)(suma/acsMuestras);
+  double var=suma2/acsMuestras-(double)media*media;
+  if (var<0) var=0;
+  rmsAC=sqrtf((float)var);
+  return isfinite(media)&&isfinite(rmsAC);
+}
+
+// Ejecutar SOLO sin corriente por el conductor primario del ACS712.
+bool calibrarCeroACS() {
+  if (!ads1115OK) return false;
+  float media=NAN, ruido=NAN;
+  if (!adquirirMediaRMS(ACS_CHANNEL,media,ruido)) return false;
+  acsCeroAdc_V=media;
+  acsRuidoAdc_V=ruido;
+  acsCeroValido=true;
+  acsCorrienteDCFiltrada=0.0f;
+  acsCorrienteACFiltrada=0.0f;
+  guardarConfigAnalogica();
   return true;
 }
 
-static float leerRMSZmpt(byte canal) {
-  if (!ads1115OK || canal > 3) return NAN;
-  const uint16_t muestras = 240;
-  double suma = 0.0;
-  double sumaCuadrados = 0.0;
-  for (uint16_t i = 0; i < muestras; i++) {
-    float v = ads1115.computeVolts(ads1115.readADC_SingleEnded(canal));
-    suma += v;
-    sumaCuadrados += (double)v * (double)v;
+float leerCorrienteACS_A() {
+  if (!ads1115OK || !acsCeroValido || !acsDivisorValidado) return NAN;
+  float media=NAN, rms=NAN;
+  if (!adquirirMediaRMS(ACS_CHANNEL,media,rms)) return NAN;
+  acsMediaActual_V=media;
+  acsRmsActual_V=rms;
+
+  float deltaDC=(acsCeroAdc_V-media)*acsFactorDivisor;
+  if (deltaDC<0) deltaDC=0; // Sentido DC experimental: OUT disminuye con la corriente.
+  float dc=deltaDC/acsSensDC_VA;
+
+  float rms2=rms*rms-acsRuidoAdc_V*acsRuidoAdc_V;
+  if (rms2<0) rms2=0;
+  float ac=sqrtf(rms2)*acsFactorDivisor/acsSensAC_VA;
+
+  float *filtro=(tipoMedicion=="DC")?&acsCorrienteDCFiltrada:&acsCorrienteACFiltrada;
+  float cruda=(tipoMedicion=="DC")?dc:ac;
+  if (!isfinite(*filtro)) *filtro=cruda;
+  else *filtro=acsFiltroAlpha*cruda+(1.0f-acsFiltroAlpha)*(*filtro);
+  return *filtro;
+}
+
+static float factorBaseZMPT(float v) {
+  if (v<ZMPT_MIN_EXPERIMENTAL || v>ZMPT_MAX_EXPERIMENTAL) return NAN;
+  const int n=sizeof(tablaZmpt)/sizeof(tablaZmpt[0]);
+  for (int i=0;i<n-1;i++) {
+    if (v>=tablaZmpt[i].voltios && v<=tablaZmpt[i+1].voltios) {
+      float t=(v-tablaZmpt[i].voltios)/(tablaZmpt[i+1].voltios-tablaZmpt[i].voltios);
+      return tablaZmpt[i].factor+t*(tablaZmpt[i+1].factor-tablaZmpt[i].factor);
+    }
   }
-  const double media = suma / muestras;
-  double varianza = (sumaCuadrados / muestras) - (media * media);
-  if (varianza < 0) varianza = 0;
-  return sqrt(varianza);
+  return tablaZmpt[n-1].factor;
+}
+
+static float leerRMSZmpt() {
+  float media=NAN,rms=NAN;
+  if (!adquirirMediaRMS(ZMPT_CHANNEL,media,rms)) return NAN;
+  zmptRmsActual_V=rms;
+  return rms;
 }
 
 static float leerTensionAC() {
   if (!ads1115OK) return NAN;
-  const float rms = leerRMSZmpt(rangoACAltoSeleccionado ? 1 : 0);
-  const float factor = rangoACAltoSeleccionado ? cfgZmptAlto.factor : cfgZmptBajo.factor;
-  if (!isfinite(rms)) return NAN;
-  return rms * factor;
+  float rms=leerRMSZmpt();
+  if (!isfinite(rms) || rms<0.001f) return NAN;
+  float estimada=rms*79.0f;
+  float factor=NAN, tension=NAN;
+  for (byte i=0;i<6;i++) {
+    factor=factorBaseZMPT(estimada);
+    if (!isfinite(factor)) return NAN;
+    tension=rms*factor*zmptAjusteFactor;
+    estimada=tension;
+  }
+  zmptFactorActual=factor*zmptAjusteFactor;
+  zmptTensionActual_V=tension;
+  if (tension<ZMPT_MIN_EXPERIMENTAL || tension>ZMPT_MAX_EXPERIMENTAL) return NAN;
+  return tension;
 }
 
-static void menuConfigRangosZMPT() {
-  const char* const opciones[] = {
-    "BAJO: TENSION MIN.", "BAJO: TENSION MAX.", "BAJO: FACTOR",
-    "ALTO: TENSION MIN.", "ALTO: TENSION MAX.", "ALTO: FACTOR", "GUARDAR", "VOLVER"
-  };
-  while (true) {
-    int n = menuLista("RANGOS ZMPT", opciones, 8);
-    if (n == 7) return;
-    if (n == 6) {
-      if (cfgZmptBajo.tensionMin <= 0 || cfgZmptBajo.tensionMax <= cfgZmptBajo.tensionMin ||
-          cfgZmptAlto.tensionMin <= 0 || cfgZmptAlto.tensionMax <= cfgZmptAlto.tensionMin ||
-          !((cfgZmptBajo.tensionMax < cfgZmptAlto.tensionMin) || (cfgZmptAlto.tensionMax < cfgZmptBajo.tensionMin)) ||
-          cfgZmptBajo.factor <= 0 || cfgZmptAlto.factor <= 0) {
-        mensaje("CONFIG ZMPT", "VALORES INVALIDOS");
-      } else {
-        guardarConfigZmpt();
-        mensaje("CONFIG ZMPT", "CAMBIOS GUARDADOS");
-      }
-      continue;
-    }
-    switch (n) {
-      case 0: cfgZmptBajo.tensionMin = editarDecimal("ZMPT BAJO MIN.", cfgZmptBajo.tensionMin, 0.5f, 500.0f, "V"); break;
-      case 1: cfgZmptBajo.tensionMax = editarDecimal("ZMPT BAJO MAX.", cfgZmptBajo.tensionMax, 0.5f, 60.0f, "V"); break;
-      case 2: cfgZmptBajo.factor = editarDecimal("FACTOR ZMPT BAJO", cfgZmptBajo.factor, 0.1f, 1000.0f, "x"); break;
-      case 3: cfgZmptAlto.tensionMin = editarDecimal("ZMPT ALTO MIN.", cfgZmptAlto.tensionMin, 0.5f, 60.0f, "V"); break;
-      case 4: cfgZmptAlto.tensionMax = editarDecimal("ZMPT ALTO MAX.", cfgZmptAlto.tensionMax, 0.5f, 60.0f, "V"); break;
-      case 5: cfgZmptAlto.factor = editarDecimal("FACTOR ZMPT ALTO", cfgZmptAlto.factor, 0.1f, 1000.0f, "x"); break;
-    }
-  }
+// El único ZMPT está validado experimentalmente de 2.6 a 12.4 VCA.
+// No se permite extrapolar ni cambiar de canal/rango con R4.
+static bool seleccionarRangoAC(float esperadoMin, float esperadoMax) {
+  (void)esperadoMin;
+  return isfinite(esperadoMax) && esperadoMax>0 &&
+         esperadoMin>=ZMPT_MIN_EXPERIMENTAL &&
+         esperadoMax<=ZMPT_MAX_EXPERIMENTAL &&
+         esperadoMax>esperadoMin && ads1115OK;
+}
+
+static float leerTensionDC() {
+  if (!ina219OK) return NAN;
+  float raw=ina219.getBusVoltage_V();
+  if (!isfinite(raw)) return NAN;
+  return raw*tensionDCFactor+tensionDCOffset;
+}
+
+static void mostrarEstadoACS() {
+  if (!acsCeroValido) mensaje("ACS712","CALIBRAR CERO");
+  else if (!acsDivisorValidado) mensaje("ACS712","FALTA FACTOR DIVISOR");
+  else mensaje("ACS712","MEDICION DISPONIBLE");
 }
