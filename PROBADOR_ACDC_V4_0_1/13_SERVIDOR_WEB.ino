@@ -104,9 +104,9 @@ static bool webNombreValido(const String& n) {
 
 static void webEnviarEstado() {
   float v = NAN;
-  if (tipoMedicion == "DC" && ina219OK) v = ina219.getBusVoltage_V();
+  if (tipoMedicion == "DC" && ina219OK) v = leerTensionDC();
   else if (tipoMedicion == "AC" && ads1115OK) v = leerTensionAC();
-  float a = leerCorrienteINA219A();
+  float a = leerCorrienteACS_A();
   String j="{\"tipo\":\""+webEscaparJSON(tipoMedicion)+"\",";
   j+="\"modo\":\""+webEscaparJSON(modoActualWeb)+"\",";
   j+="\"tension\":";
