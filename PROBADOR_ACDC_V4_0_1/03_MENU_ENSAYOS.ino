@@ -527,7 +527,7 @@ static bool esperarPulsacionInicio(byte modo) {
   }
 }
 
-static bool esperarRepetirO salir(byte modo) {
+static bool esperarRepetirOSalir(byte modo) {
   escribirLinea(0, "ENSAYO FINALIZADO");
   escribirLinea(1, "INICIO: REPETIR");
   escribirLinea(2, String("MODO: ") + nombresModo[modo]);
@@ -700,6 +700,9 @@ static bool ejecutarEnsayoContinuo(byte modo, uint32_t numeroPrueba) {
           if (pausado) {
             activarRelesCarga(false);
             cargaActiva=false;
+            escribirLinea(0, String(nombresModo[modo]) + " - PAUSADO");
+            escribirLinea(1, "INICIO: REANUDAR");
+            escribirLinea(2, "SW: CANCELAR");
             registrarSD(String(nombresModo[modo]),"PAUSA","OFF",
                         tiempoActivo/1000UL,"PAUSA POR INICIO");
           } else {
@@ -831,9 +834,9 @@ void menuEnsayos(byte modoInicial) {
     }
 
     bool repetir=true;
+    bool resultadoCompleto=true;
     while (repetir) {
       contadorPruebas++;
-      bool resultadoCompleto;
       if (modo==0) {
         resultadoCompleto=ejecutarEnsayoAutomatico(contadorPruebas);
       } else {
@@ -843,19 +846,11 @@ void menuEnsayos(byte modoInicial) {
       modoActualWeb="SIN ENSAYO";
 
       if (!resultadoCompleto) break;
-      repetir=esperarRepetirO salir(modo);
+      repetir=esperarRepetirOSalir(modo);
     }
 
-    if (!repetir) {
+    if (!repetir || !resultadoCompleto) {
       cerrarSesionEnsayoSD(modo);
-      sesionAbierta=false;
-      contadorPruebas=0;
-    } else if (modo==1 || repetir==false) {
-      if (sesionAbierta) cerrarSesionEnsayoSD(modo);
-      sesionAbierta=false;
-      contadorPruebas=0;
-    } else if (!resultadoCompleto) {
-      if (sesionAbierta) cerrarSesionEnsayoSD(modo);
       sesionAbierta=false;
       contadorPruebas=0;
     }
