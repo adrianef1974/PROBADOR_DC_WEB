@@ -6,13 +6,23 @@ static const char WIFI_AP_SSID[] = "PROBADOR_DC_V4";
 static const char WIFI_AP_CLAVE[] = "12345678";
 static Preferences wifiPrefs;
 
-static bool wifiIniciarAPEmergencia() {
-  // Mantiene la posibilidad de usar STA y levanta el punto de acceso local.
+static bool wifiLevantarAP() {
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
-
-  bool iniciado = WiFi.softAP(WIFI_AP_SSID, WIFI_AP_CLAVE);
+  bool iniciado=WiFi.softAP(WIFI_AP_SSID,WIFI_AP_CLAVE);
   delay(300);
+  if(iniciado) {
+    Serial.println("AP DE EMERGENCIA ACTIVO");
+    Serial.print("RED: ");Serial.println(WIFI_AP_SSID);
+    Serial.print("CLAVE: ");Serial.println(WIFI_AP_CLAVE);
+    Serial.print("PANEL WEB: http://");Serial.println(WiFi.softAPIP());
+  }
+  return iniciado;
+}
+
+static bool wifiIniciarAPEmergencia() {
+  // Levanta el punto de acceso local sin desconectar la red STA.
+  bool iniciado = wifiLevantarAP();
 
   if (!iniciado) {
     Serial.println("ERROR: NO SE PUDO INICIAR AP DE EMERGENCIA");
