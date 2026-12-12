@@ -8,7 +8,7 @@
 #include <math.h>
 
 static const char* const nombresModo[] = {"AUTOMATICO","MANUAL","CICLICO","DIRECTO"};
-static const float LIMITE_TENSION_AC = 60.0f;
+static const float LIMITE_TENSION_AC = 12.4f;
 static const float LIMITE_TENSION_DC = 26.0f;
 static const float LIMITE_CORRIENTE_ENSAYO_A = 2.0f; // Limite inicial conservador; no representa el maximo del ACS712.
 
@@ -413,7 +413,7 @@ void menuEnsayos(byte modoInicial) {
     float esperadoMin,esperadoMax;
     rangoEsperadoModo(modo,esperadoMin,esperadoMax);
     if(tipoMedicion=="AC"){
-      if(esperadoMax>LIMITE_TENSION_AC){mostrarBloqueoEnsayo(modo,"MAXIMO AC: 60 V");continue;}
+      if(esperadoMax>LIMITE_TENSION_AC){mostrarBloqueoEnsayo(modo,"MAXIMO ZMPT: 12.4 V");continue;}
       if(!ads1115OK){mostrarBloqueoEnsayo(modo,"ADS1115 NO DISP.");continue;}
       if(!seleccionarRangoAC(esperadoMin,esperadoMax)){mostrarBloqueoEnsayo(modo,"FUERA DE RANGO ZMPT");continue;}
     }else{
@@ -426,7 +426,7 @@ void menuEnsayos(byte modoInicial) {
     float tensionEntrada=leerTensionActualV();
     if(!isfinite(tensionEntrada)){mostrarBloqueoEnsayo(modo,"MEDICION NO DISP.");continue;}
     if(tensionEntrada>limiteTensionActual()){
-      mostrarBloqueoEnsayo(modo,(tipoMedicion=="AC")?"SUPERA 60 VCA":"SUPERA 26 VCC");
+      mostrarBloqueoEnsayo(modo,(tipoMedicion=="AC")?"SUPERA 12.4 VCA":"SUPERA 26 VCC");
       continue;
     }
     if(tensionEntrada<esperadoMin || tensionEntrada>esperadoMax){
