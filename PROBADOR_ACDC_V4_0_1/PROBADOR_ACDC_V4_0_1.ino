@@ -13,7 +13,7 @@
 
 const int PIN_SDA = 21, PIN_SCL = 22;
 const int PIN_VRX = 34, PIN_VRY = 35, PIN_SW = 32;
-const int PIN_PULSADOR_HOMBRE_MUERTO = 13; // NA a GND, INPUT_PULLUP, activo LOW.
+const int PIN_PULSADOR_INICIO = 13; // Boton INICIO: NA a GND, INPUT_PULLUP, activo LOW.
 const int PIN_SD_CS = 4, PIN_SD_SCK = 18, PIN_SD_MISO = 19, PIN_SD_MOSI = 23;
 const int PIN_RELE_1 = 25, PIN_RELE_2 = 26, PIN_RELE_3 = 16, PIN_RELE_4 = 17;
 const int RELES_OFF = HIGH; // Modulo de reles activo en LOW.
@@ -115,7 +115,7 @@ void setup() {
 
   Serial.begin(115200);
   pinMode(PIN_SW, INPUT_PULLUP);
-  pinMode(PIN_PULSADOR_HOMBRE_MUERTO, INPUT_PULLUP);
+  pinMode(PIN_PULSADOR_INICIO, INPUT_PULLUP);
   Wire.begin(PIN_SDA, PIN_SCL);
 
   byte direccionLCD = 0;
