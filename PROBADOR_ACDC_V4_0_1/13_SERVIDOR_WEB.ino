@@ -66,7 +66,7 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 let carpetaActual='';
 function pagina(p){document.getElementById('monitor').classList.toggle('hidden',p!=='monitor');document.getElementById('registros').classList.toggle('hidden',p!=='registros');document.getElementById('btnMonitor').classList.toggle('sel',p==='monitor');document.getElementById('btnRegistros').classList.toggle('sel',p==='registros');if(p==='registros')verificarSD();}
 async function verificarSD(){try{let r=await fetch('/api/sd',{cache:'no-store'});let d=await r.json();let ok=!!d.disponible;document.getElementById('sdNoDisponible').classList.toggle('hidden',ok);document.getElementById('carpetas').classList.toggle('hidden',!ok);document.getElementById('contenidoCarpeta').classList.add('hidden');}catch(e){document.getElementById('sdNoDisponible').classList.remove('hidden');document.getElementById('carpetas').classList.add('hidden');}}
-async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent=d.corriente===null?'NO DISP.':Number(d.corriente).toFixed(3);document.getElementById('temperatura').textContent='NO DISP.';document.getElementById('actualizacion').textContent='Actualización en tiempo real';}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
+async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent=d.corriente===null?'NO DISP.':Number(d.corriente).toFixed(3);document.getElementById('temperatura').textContent=d.temperatura===null?'NO DISP.':Number(d.temperatura).toFixed(1);document.getElementById('actualizacion').textContent='Actualización en tiempo real';}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
 async function abrirCarpeta(m){carpetaActual=m;document.getElementById('carpetas').classList.add('hidden');document.getElementById('contenidoCarpeta').classList.remove('hidden');document.getElementById('tituloCarpeta').textContent=m;await cargarLista()}
 function volverCarpetas(){document.getElementById('carpetas').classList.remove('hidden');document.getElementById('contenidoCarpeta').classList.add('hidden')}
 async function cargarLista(){let box=document.getElementById('lista');box.innerHTML='Cargando...';try{let r=await fetch('/api/registros?modo='+encodeURIComponent(carpetaActual));let d=await r.json();if(!d.archivos||!d.archivos.length){box.innerHTML='<div class="empty">No hay registros guardados</div>';return}box.innerHTML='';d.archivos.forEach(n=>{let row=document.createElement('div');row.className='file';let name=document.createElement('span');name.textContent=n.nombre+' ('+n.bytes+' bytes)';let actions=document.createElement('div');actions.className='actions';let dl=document.createElement('button');dl.textContent='DESCARGAR';dl.onclick=()=>location.href='/descargar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n.nombre);let del=document.createElement('button');del.textContent='BORRAR';del.className='danger';del.onclick=()=>borrarArchivo(n.nombre);actions.append(dl,del);row.append(name,actions);box.append(row)})}catch(e){box.textContent='Error leyendo la microSD'}}
@@ -107,13 +107,15 @@ static void webEnviarEstado() {
   if (tipoMedicion == "DC" && ina219OK) v = leerTensionDC();
   else if (tipoMedicion == "AC" && ads1115OK) v = leerTensionAC();
   float a = leerCorrienteACS_A();
+  float t = leerTemperaturaLM35C();
   String j="{\"tipo\":\""+webEscaparJSON(tipoMedicion)+"\",";
   j+="\"modo\":\""+webEscaparJSON(modoActualWeb)+"\",";
   j+="\"tension\":";
   if(isfinite(v)) j+=String(v,3); else j+="null";
   j+=",\"corriente\":";
   if(isfinite(a)) j+=String(a,4); else j+="null";
-  j+=",\"temperatura\":null";
+  j+=",\"temperatura\":";
+  if(isfinite(t)) j+=String(t,2); else j+="null";
   j+="}";
   servidorWeb.send(200,"application/json; charset=utf-8",j);
 }
