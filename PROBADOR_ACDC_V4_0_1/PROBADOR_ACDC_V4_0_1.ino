@@ -38,6 +38,7 @@ void menuSeleccionACDC();
 void menuEnsayos(byte modoInicial);
 void menuWifi();
 bool wifiConectarGuardadas();
+static bool wifiLevantarAP();
 void iniciarServidorWeb();
 void inicializarCarpetasRegistrosSD();
 void atenderServidorWeb();
