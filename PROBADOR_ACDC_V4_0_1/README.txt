@@ -1,6 +1,6 @@
-PROBADOR AC/DC V4.0.1 - FIRMWARE INTEGRADO
+PROBADOR AC/DC V4.0.2 - FIRMWARE INTEGRADO
 Repositorio: adrianef1974/PROBADOR_DC_WEB
-Rama de trabajo: v4.0.1-firmware-completo-20261211
+Rama de trabajo: v4.0.2-correcciones-integradas-20261212
 Base: v4.0.1-config-tecnica-acs712-20261211
 Punto de restauracion anterior: respaldo-v4.0.1-antes-calibracion-20261211
 
