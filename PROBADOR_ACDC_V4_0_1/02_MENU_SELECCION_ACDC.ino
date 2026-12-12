@@ -8,7 +8,7 @@ static void mostrarConfirmacionACDC(const char* tipo) {
         ? String(ina219.getBusVoltage_V(), 2) + " V"
         : String("NO DISPONIBLE");
       escribirLinea(1, String("TENSION: ") + v);
-      float corriente = leerCorrienteINA219A();
+      float corriente = leerCorrienteACS_A();
       escribirLinea(2, isfinite(corriente)
         ? String("CORRIENTE: ") + String(corriente, 3) + " A"
         : "CORRIENTE: NO DISP.");
@@ -22,9 +22,9 @@ static void mostrarConfirmacionACDC(const char* tipo) {
     Serial.println(String("SELECCION: ") + tipo);
     if (tipoMedicion == "DC") {
       Serial.println(ina219OK
-        ? String("TENSION: ") + String(ina219.getBusVoltage_V(), 2) + " V"
+        ? String("TENSION: ") + String(leerTensionDC(), 2) + " V"
         : String("TENSION: NO DISPONIBLE"));
-      float corriente = leerCorrienteINA219A();
+      float corriente = leerCorrienteACS_A();
       Serial.println(isfinite(corriente)
         ? String("CORRIENTE: ") + String(corriente, 3) + " A"
         : String("CORRIENTE: NO DISP."));
@@ -51,7 +51,7 @@ void menuSeleccionACDC() {
 
   if (n == 0) {
     tipoMedicion = "AC";
-    aplicarSeleccionMedicion(); // R3 en reposo: AC. R4: rango alto.
+    aplicarSeleccionMedicion(); // R3 en reposo: AC. R4 reservado.
     mostrarConfirmacionACDC("AC");
   } else if (n == 1) {
     tipoMedicion = "DC";
