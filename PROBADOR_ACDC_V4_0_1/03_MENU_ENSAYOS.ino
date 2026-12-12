@@ -566,7 +566,7 @@ static void mostrarResultadoEnsayo(byte modo, uint32_t numero, const String& res
   escribirLinea(0, String(nombresModo[modo]) + " - RESULTADO");
   escribirLinea(1, resultado);
   escribirLinea(2, String("PRUEBA N: ") + numero);
-  escribirLinea(3, "INICIO: REPETIR SW:SALIR");
+  escribirLinea(3, "INICIO: REPETIR");
 }
 
 static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
@@ -653,6 +653,8 @@ static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
   registrarSD("AUTOMATICO","RESULTADO","OFF",aprobados,
               String("PRUEBA ")+numeroPrueba+";"+resultado);
   modoActualWeb = "SIN ENSAYO";
+  registrarSD("AUTOMATICO","FIN_PRUEBA","OFF",aprobados,
+              String("PRUEBA ")+numeroPrueba+": "+resultado);
   mostrarResultadoEnsayo(0, numeroPrueba, resultado);
   return true;
 }
