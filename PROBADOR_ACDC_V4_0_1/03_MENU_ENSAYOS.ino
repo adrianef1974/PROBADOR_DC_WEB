@@ -76,6 +76,7 @@ static void registrarSD(const String& modo, const String& evento,
 
   float v = leerTensionActualV();
   float a = leerCorrienteACS_A();
+  float t = leerTemperaturaLM35C();
   archivo.print(millis()); archivo.print(',');
   archivo.print(modo); archivo.print(',');
   archivo.print(evento); archivo.print(',');
@@ -83,7 +84,9 @@ static void registrarSD(const String& modo, const String& evento,
   if (isfinite(v)) archivo.print(v, 3); else archivo.print("NO DISPONIBLE");
   archivo.print(',');
   if (isfinite(a)) archivo.print(a, 4); else archivo.print("NO DISPONIBLE");
-  archivo.print(",NO DISPONIBLE,");
+  archivo.print(",");
+  if (isfinite(t)) archivo.print(t, 2); else archivo.print("NO DISPONIBLE");
+  archivo.print(",");
   archivo.print(estadoCarga); archivo.print(',');
   archivo.print(tiempoModoSeg); archivo.print(',');
   String d = detalle; d.replace(',', ';'); d.replace('\n', ' '); d.replace('\r', ' ');
@@ -266,7 +269,7 @@ static bool validarConfigModo(byte modo, String& motivo) {
     }
   }
   if (modo >= 2) {
-    if (c.temperaturaMax != 0 && !lm34OK) { motivo = "LM34 NO DISPONIBLE"; return false; }
+    if (c.temperaturaMax != 0 && !lm35OK) { motivo = "LM35 NO DISPONIBLE"; return false; }
     if (c.tiempoTotal == 0 || (modo == 2 && (c.tiempoOn == 0 || c.tiempoOn+c.tiempoOff == 0))) {
       motivo = "TIEMPOS INVALIDOS"; return false;
     }
