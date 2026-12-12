@@ -73,12 +73,10 @@ static void inicializarRelesApagados() {
   }
 }
 
-// Mapa funcional confirmado:
-// R1 = puente de lampara serie; R2 = conexion de carga;
-// R3 = seleccion AC/DC; R4 = rango AC.
-// Todos los reles son activos en LOW.
-// R3 en reposo (HIGH/NC) selecciona AC; activado (LOW/NO), DC.
-// R4 en reposo (HIGH/NC) selecciona rango AC alto.
+// MAPA DEFINITIVO PARA PCB: R1=25, R2=26, R3=16, R4=17.
+// R1 puente de lampara; R2 conexion de carga; R3 selector AC/DC.
+// R4 reservado (ya no hay segundo ZMPT). Todos activos en LOW.
+// R3 en reposo HIGH/NC selecciona AC; activado LOW/NO selecciona DC.
 static void aplicarSeleccionMedicion() {
   digitalWrite(PIN_RELE_1, RELES_OFF); // Nunca puentear la lampara en esta etapa.
   digitalWrite(PIN_RELE_2, RELES_OFF); // Nunca conectar la carga en esta etapa.
