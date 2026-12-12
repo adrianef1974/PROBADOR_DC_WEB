@@ -376,76 +376,241 @@ static void actualizarLineaCorriente() {
   escribirLinea(2,String("CORRIENTE: ")+textoCorrienteActual());
 }
 
-// Bloqueo permanente de potencia hasta validar sensores, pulsador,
-// cableado, lampara serie, relays y etapa de carga en banco.
+// Control real de los reles de carga.
+// R1 activo LOW: puentea la lampara serie.
+// R2 activo LOW: conecta la carga.
+// Secuencia de arranque: lampara insertada -> conectar carga -> puentear lampara.
+// Secuencia de parada: desconectar carga -> reinsertar lampara.
 static void activarRelesCarga(bool activar) {
-  (void)activar;
-  digitalWrite(PIN_RELE_1,RELES_OFF);
-  digitalWrite(PIN_RELE_2,RELES_OFF);
+  if (activar) {
+    digitalWrite(PIN_RELE_1, RELES_OFF); // Lampara insertada.
+    digitalWrite(PIN_RELE_2, RELES_OFF); // Primero carga desconectada.
+    delay(150);
+    digitalWrite(PIN_RELE_2, LOW);       // Conecta carga a traves de lampara.
+    delay(700);
+    digitalWrite(PIN_RELE_1, LOW);       // Puentea lampara tras precarga.
+  } else {
+    digitalWrite(PIN_RELE_2, RELES_OFF); // Primero abre carga.
+    delay(100);
+    digitalWrite(PIN_RELE_1, RELES_OFF); // Vuelve a insertar lampara.
+  }
 }
 
 static bool solicitarParadaPorJoystick() {
-  if(digitalRead(PIN_SW)!=LOW)return false;
+  if (digitalRead(PIN_SW) != LOW) return false;
   delay(35);
-  if(digitalRead(PIN_SW)!=LOW)return false;
-  while(digitalRead(PIN_SW)==LOW){atenderServidorWeb();delay(5);}
+  if (digitalRead(PIN_SW) != LOW) return false;
+  while (digitalRead(PIN_SW) == LOW) { atenderServidorWeb(); delay(5); }
   delay(120);
   return true;
+}
+
+static bool hombreMuertoActivo() {
+  return digitalRead(PIN_PULSADOR_HOMBRE_MUERTO) == LOW;
+}
+
+static bool comprobarProtecciones(byte modo, float &v, float &a, float &t, String &motivo) {
+  v = leerTensionActualV();
+  a = leerCorrienteACS_A();
+  t = (modo >= 2 && cfgEnsayo[modo].temperaturaMax > 0.0f) ? leerTemperaturaLM35C() : NAN;
+
+  if (!isfinite(v)) { motivo = "TENSION NO DISP."; return false; }
+  if (v > limiteTensionActual()) { motivo = "SOBRETENSION"; return false; }
+  if (!isfinite(a)) { motivo = "ACS SIN CALIBRAR"; return false; }
+  if (a > LIMITE_CORRIENTE_ENSAYO_A) { motivo = "SOBRECORRIENTE"; return false; }
+  if (modo != 0 && (a < cfgEnsayo[modo].corrienteMin || a > cfgEnsayo[modo].corrienteMax)) {
+    motivo = "CORRIENTE FUERA RANGO"; return false;
+  }
+  if (modo >= 2 && cfgEnsayo[modo].temperaturaMax > 0.0f) {
+    if (!isfinite(t)) { motivo = "FALLO SENSOR LM35"; return false; }
+    if (t >= cfgEnsayo[modo].temperaturaMax) { motivo = "CORTE TEMPERATURA"; return false; }
+  }
+  return true;
+}
+
+static void mostrarLecturasEnsayo(float v, float a, float t, byte modo,
+                                  uint32_t transcurrido, bool cargaActiva) {
+  escribirLinea(0, String(nombresModo[modo]) + (cargaActiva ? " - CARGA ON" : " - CARGA OFF"));
+  escribirLinea(1, isfinite(v) ? "V: " + String(v, 2) + " V" : "V: NO DISP.");
+  escribirLinea(2, isfinite(a) ? "I: " + String(a, 3) + " A" : "I: NO DISP.");
+  if (modo >= 2) {
+    String s = isfinite(t) ? "T: " + String(t, 1) + " C" : "T: NO DISP.";
+    s += " " + formatoTiempo(transcurrido / 1000UL);
+    escribirLinea(3, s);
+  } else {
+    escribirLinea(3, "SW: DETENER");
+  }
+}
+
+static void finalizarEnsayo(byte modo, const String &resultado, uint32_t inicio) {
+  activarRelesCarga(false);
+  registrarSD(String(nombresModo[modo]), "FIN", "OFF",
+              (millis() - inicio) / 1000UL, resultado);
+  modoActualWeb = "SIN ENSAYO";
+  mensaje("ENSAYO FINALIZADO", resultado.c_str());
+}
+
+static bool ejecutarEnsayoAutomatico() {
+  const ConfigModoEnsayo &c = cfgEnsayo[0];
+  byte aprobados = 0;
+  for (byte prueba = 1; prueba <= 3; prueba++) {
+    if (!hombreMuertoActivo()) {
+      mensaje("MANTENGA PULSADOR", "HOMBRE MUERTO");
+      return false;
+    }
+    activarRelesCarga(true);
+    unsigned long inicio = millis();
+    float v=NAN, a=NAN, t=NAN;
+    String motivo;
+    bool lecturasOK = true;
+    while (millis() - inicio < 1200UL) {
+      atenderServidorWeb();
+      if (!hombreMuertoActivo() || solicitarParadaPorJoystick()) {
+        activarRelesCarga(false);
+        return false;
+      }
+      delay(20);
+    }
+    v=leerTensionActualV();
+    a=leerCorrienteACS_A();
+    float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
+    float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
+    bool aprobado=isfinite(v)&&isfinite(a)&&v>=vmin&&v<=vmax&&
+                  v<=limiteTensionActual()&&a<=LIMITE_CORRIENTE_ENSAYO_A;
+    if (aprobado) aprobados++;
+    activarRelesCarga(false);
+    registrarSD("AUTOMATICO","PRUEBA","OFF",prueba,
+                String("PRUEBA ")+prueba+(aprobado?":OK":":FUERA DE RANGO"));
+    escribirLinea(0, String("AUTOMATICO ") + prueba + "/3");
+    escribirLinea(1, isfinite(v) ? "V: "+String(v,2)+" V" : "V: NO DISP.");
+    escribirLinea(2, isfinite(a) ? "I: "+String(a,3)+" A" : "I: NO DISP.");
+    escribirLinea(3, String("APROBADOS: ")+aprobados);
+    delay(700);
+    if (prueba==2 && aprobados==2) break; // La mayoria ya es concluyente.
+    if (prueba==2 && aprobados==0) break; // La tercera no puede cambiar el resultado.
+  }
+  String resultado = aprobados >= 2 ? "MAYORIA: APROBADO" : "MAYORIA: NO APROBADO";
+  registrarSD("AUTOMATICO","RESULTADO","OFF",aprobados,resultado);
+  mensaje("RESULTADO AUTOMATICO", resultado.c_str());
+  return true;
+}
+
+static void ejecutarEnsayoContinuo(byte modo) {
+  const ConfigModoEnsayo &c=cfgEnsayo[modo];
+  const uint32_t inicio=millis();
+  uint32_t ultimaMuestra=0, ultimoRegistro=0;
+  bool cargaActiva=false;
+  String motivo;
+  registrarSD(String(nombresModo[modo]),"INICIO","OFF",0,"INICIO DE ENSAYO");
+  modoActualWeb=String(nombresModo[modo]);
+
+  if (!hombreMuertoActivo()) {
+    mensaje("MANTENGA PULSADOR", "HOMBRE MUERTO");
+    registrarSD(String(nombresModo[modo]),"FIN","OFF",0,"NO SE MANTUVO PULSADOR");
+    return;
+  }
+
+  if (modo==1 || modo==3) {
+    activarRelesCarga(true);
+    cargaActiva=true;
+  }
+
+  while (true) {
+    atenderServidorWeb();
+    uint32_t ahora=millis();
+    uint32_t transcurrido=ahora-inicio;
+    if (!hombreMuertoActivo()) { motivo="PULSADOR LIBERADO"; break; }
+    if (solicitarParadaPorJoystick()) { motivo="DETENIDO POR USUARIO"; break; }
+    if (modo>=2 && transcurrido >= c.tiempoTotal*1000UL) { motivo="TIEMPO COMPLETADO"; break; }
+
+    if (modo==2) {
+      uint32_t periodo=c.tiempoOn+c.tiempoOff;
+      bool debeActivar=(periodo>0 && (transcurrido/1000UL)%periodo < c.tiempoOn);
+      if (debeActivar != cargaActiva) {
+        activarRelesCarga(debeActivar);
+        cargaActiva=debeActivar;
+        registrarSD("CICLICO",debeActivar?"CARGA_ON":"CARGA_OFF",
+                    debeActivar?"ON":"OFF",transcurrido/1000UL,"CAMBIO DE CICLO");
+      }
+    }
+
+    if (ahora-ultimaMuestra>=500UL) {
+      ultimaMuestra=ahora;
+      float v=NAN,a=NAN,t=NAN;
+      if (!comprobarProtecciones(modo,v,a,t,motivo)) break;
+      if (modo==1) {
+        if (v<cfgEnsayo[modo].tensionMin || v>cfgEnsayo[modo].tensionMax) {
+          motivo="TENSION FUERA RANGO"; break;
+        }
+      } else if (modo>=2) {
+        if (v<cfgEnsayo[modo].tensionMin || v>cfgEnsayo[modo].tensionMax) {
+          motivo="TENSION FUERA RANGO"; break;
+        }
+      }
+      mostrarLecturasEnsayo(v,a,t,modo,transcurrido,cargaActiva);
+    }
+
+    if (c.intervaloRegistro>0 && ahora-ultimoRegistro>=c.intervaloRegistro*1000UL) {
+      ultimoRegistro=ahora;
+      registrarSD(String(nombresModo[modo]),"MUESTRA",
+                  cargaActiva?"ON":"OFF",transcurrido/1000UL,"REGISTRO PERIODICO");
+    }
+    delay(20);
+  }
+
+  finalizarEnsayo(modo,motivo,inicio);
 }
 
 static void mostrarBloqueoEnsayo(byte modo,const String& motivo) {
   activarRelesCarga(false);
   registrarSD(String(nombresModo[modo]),"BLOQUEADO","OFF",0,motivo);
-  mensaje("ENSAYO BLOQUEADO",motivo.c_str());
-  mensaje("R1/R2 DESACTIVADOS","VALIDAR HARDWARE");
+  mensaje("ENSAYO NO INICIADO",motivo.c_str());
 }
 
 void menuEnsayos(byte modoInicial) {
-  if(modoInicial>3)modoInicial=0;
+  if (modoInicial>3) modoInicial=0;
   byte modo=modoInicial;
-  modoActualWeb=String(nombresModo[modo]);
-  while(true){
+  while (true) {
     cargarConfigModo(modo);
+    modoActualWeb=String(nombresModo[modo]);
     const char* const op[]={"INICIAR","CONFIGURACION","VOLVER"};
     String titulo="MODO "+String(nombresModo[modo]);
     int n=menuLista(titulo.c_str(),op,3);
-    if(n==2){activarRelesCarga(false);modoActualWeb="SIN ENSAYO";return;}
-    if(n==1){configurarModo(modo);continue;}
+    if (n==2) { activarRelesCarga(false); modoActualWeb="SIN ENSAYO"; return; }
+    if (n==1) { configurarModo(modo); continue; }
 
     String motivo;
-    if(!validarConfigModo(modo,motivo)){mostrarBloqueoEnsayo(modo,motivo);continue;}
+    if (!validarConfigModo(modo,motivo)) { mostrarBloqueoEnsayo(modo,motivo); continue; }
     float esperadoMin,esperadoMax;
     rangoEsperadoModo(modo,esperadoMin,esperadoMax);
-    if(tipoMedicion=="AC"){
-      if(esperadoMax>LIMITE_TENSION_AC){mostrarBloqueoEnsayo(modo,"MAXIMO ZMPT: 12.4 V");continue;}
-      if(!ads1115OK){mostrarBloqueoEnsayo(modo,"ADS1115 NO DISP.");continue;}
-      if(!seleccionarRangoAC(esperadoMin,esperadoMax)){mostrarBloqueoEnsayo(modo,"FUERA DE RANGO ZMPT");continue;}
-    }else{
-      if(esperadoMax>LIMITE_TENSION_DC){mostrarBloqueoEnsayo(modo,"MAXIMO DC: 26 V");continue;}
-      if(!ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
+    if (tipoMedicion=="AC") {
+      if (esperadoMax>LIMITE_TENSION_AC || !ads1115OK ||
+          !seleccionarRangoAC(esperadoMin,esperadoMax)) {
+        mostrarBloqueoEnsayo(modo,"RANGO ZMPT NO DISP."); continue;
+      }
+    } else if (esperadoMax>LIMITE_TENSION_DC || !ina219OK) {
+      mostrarBloqueoEnsayo(modo,"INA219 / LIMITE DC"); continue;
     }
 
-    // Comprobacion previa de la tension real de entrada. Es una validacion
-    // de software, NO sustituye proteccion fisica frente a sobretension.
-    float tensionEntrada=leerTensionActualV();
-    if(!isfinite(tensionEntrada)){mostrarBloqueoEnsayo(modo,"MEDICION NO DISP.");continue;}
-    if(tensionEntrada>limiteTensionActual()){
-      mostrarBloqueoEnsayo(modo,(tipoMedicion=="AC")?"SUPERA 12.4 VCA":"SUPERA 26 VCC");
+    float v=leerTensionActualV();
+    if (!isfinite(v) || v>limiteTensionActual() || v<esperadoMin || v>esperadoMax) {
+      mostrarBloqueoEnsayo(modo,"TENSION FUERA RANGO"); continue;
+    }
+    if (!isfinite(leerCorrienteACS_A())) {
+      mostrarBloqueoEnsayo(modo,"ACS SIN CALIBRAR"); continue;
+    }
+    if (modo>=2 && cfgEnsayo[modo].temperaturaMax>0) {
+      float t=leerTemperaturaLM35C();
+      if (!isfinite(t)) { mostrarBloqueoEnsayo(modo,"LM35 NO DISPONIBLE"); continue; }
+    }
+
+    if (!hombreMuertoActivo()) {
+      mensaje("MANTENGA PULSADOR", "HOMBRE MUERTO");
       continue;
     }
-    if(tensionEntrada<esperadoMin || tensionEntrada>esperadoMax){
-      mostrarBloqueoEnsayo(modo,"TENSION FUERA RANGO");
-      continue;
-    }
-    if(modo==0 && tipoMedicion=="DC" && !ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
-
-    float corrienteEntrada=leerCorrienteACS_A();
-    if(!isfinite(corrienteEntrada)){mostrarBloqueoEnsayo(modo,"ACS712 SIN CALIBRAR");continue;}
-
-    // Interbloqueo de potencia conservado hasta validar en banco divisor ACS,
-    // contactos R1/R2/R3, pulsador de seguridad y etapa de carga.
-    String detalle="SENSORES OK; POTENCIA BLOQUEADA; V="+textoTensionActual()+"; I="+textoCorrienteActual();
-    mostrarBloqueoEnsayo(modo,detalle);
+    if (modo==0) ejecutarEnsayoAutomatico();
+    else ejecutarEnsayoContinuo(modo);
     activarRelesCarga(false);
+    modoActualWeb="SIN ENSAYO";
   }
 }
