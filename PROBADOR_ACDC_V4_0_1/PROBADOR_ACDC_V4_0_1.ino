@@ -21,7 +21,7 @@ LiquidCrystal_I2C* lcd = nullptr;
 Adafruit_INA219 ina219;
 bool lcdOK = false, ina219OK = false, sdOK = false;
 bool ads1115OK = false;
-bool lm34OK = false; // Sensor aun no integrado: permanece NO DISPONIBLE.
+bool lm35OK = false; // LM35 conectado al ADS1115 A2; estado validado por lectura real.
 extern float acsSensDC_VA, acsSensAC_VA, acsFactorDivisor, acsFiltroAlpha;
 extern float zmptAjusteFactor, tensionDCFactor, tensionDCOffset;
 extern uint16_t acsMuestras, adsSPS;
@@ -50,6 +50,7 @@ void menuMemoria();
 void menuRestaurar();
 void menuInfo();
 void inicializarModuloZMPT();
+float leerTemperaturaLM35C();
 static float leerTensionAC();
 float leerCorrienteACS_A();
 static float leerTensionDC();
@@ -134,6 +135,7 @@ void setup() {
     ina219.setCalibration_32V_2A();
   }
   inicializarModuloZMPT();
+  (void)leerTemperaturaLM35C(); // Detecta LM35 en ADS1115 A2 sin habilitar la etapa de potencia.
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
