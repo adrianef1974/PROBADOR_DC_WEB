@@ -1,7 +1,7 @@
 /*
   PROBADOR AC/DC V4.0.1
   ESP32 DevKit V1 / LCD 20x4 I2C / joystick
-  Base de interfaz. Las etapas de potencia permanecen deshabilitadas.
+  Firmware integrado. R1/R2 se controlan desde los modos de ensayo y menu GPIO.
 */
 #include <Wire.h>
 #include <SPI.h>
@@ -83,8 +83,8 @@ static void inicializarRelesApagados() {
 // R4 reservado (ya no hay segundo ZMPT). Todos activos en LOW.
 // R3 en reposo HIGH/NC selecciona AC; activado LOW/NO selecciona DC.
 static void aplicarSeleccionMedicion() {
-  digitalWrite(PIN_RELE_1, RELES_OFF); // Nunca puentear la lampara en esta etapa.
-  digitalWrite(PIN_RELE_2, RELES_OFF); // Nunca conectar la carga en esta etapa.
+  digitalWrite(PIN_RELE_1, RELES_OFF); // Estado inicial: lampara insertada.
+  digitalWrite(PIN_RELE_2, RELES_OFF); // Estado inicial: carga desconectada.
   digitalWrite(PIN_RELE_3, (tipoMedicion == "DC") ? LOW : HIGH);
   digitalWrite(PIN_RELE_4, RELES_OFF); // Reservado; siempre apagado.
 }
@@ -157,8 +157,8 @@ void setup() {
 }
 
 void loop() {
-  // R1 y R2 se mantienen apagados en los menus.
-  // R1 y R2 permanecen bloqueados en esta version hasta validar la etapa de potencia.
+  // El control de R1/R2 se realiza dentro de cada ensayo y en CONFIG. GPIO.
+  // Fuera de un ensayo, las salidas permanecen en estado de reposo.
   atenderServidorWeb();
   menuPrincipal();
 }
