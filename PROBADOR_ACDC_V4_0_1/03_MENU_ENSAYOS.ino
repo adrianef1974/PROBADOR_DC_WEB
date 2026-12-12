@@ -248,7 +248,12 @@ static bool validarConfigModo(byte modo, String& motivo) {
     }
     if (vmax > lim) { motivo = "TENSION MAXIMA SUPERA EL LIMITE"; return false; }
   }
-  if (modo != 0) {
+  if (modo == 0) {
+    if (!isfinite(c.corrienteMax) || c.corrienteMax <= 0.0f ||
+        c.corrienteMax > LIMITE_CORRIENTE_ENSAYO_A) {
+      motivo = "CORRIENTE MAXIMA INVALIDA"; return false;
+    }
+  } else {
     if (!isfinite(c.corrienteMin) || !isfinite(c.corrienteMax) ||
         c.corrienteMin < 0 || c.corrienteMax <= c.corrienteMin ||
         c.corrienteMax > LIMITE_CORRIENTE_ENSAYO_A) {
@@ -286,12 +291,12 @@ static void configurarModo(byte modo) {
   cargarConfigModo(modo);
   ConfigModoEnsayo respaldo = cfgEnsayo[modo];
   while (true) {
-    const char* const autoOp[]={"TENSION NOMINAL","TOLERANCIA (%)","GUARDAR","VOLVER"};
+    const char* const autoOp[]={"TENSION NOMINAL","TOLERANCIA (%)","CORRIENTE MAXIMA","GUARDAR","VOLVER"};
     const char* const manualOp[]={"TENSION MINIMA","TENSION MAXIMA","TOLERANCIA (%)","CORRIENTE MINIMA","CORRIENTE MAXIMA","GUARDAR","VOLVER"};
     const char* const ciclicoOp[]={"TIEMPO TOTAL","TIEMPO ON","TIEMPO OFF","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","GUARDAR","VOLVER"};
     const char* const directoOp[]={"TIEMPO TOTAL","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","GUARDAR","VOLVER"};
     int n=-1;
-    if(modo==0)n=menuLista("CONFIG. AUTOMATICO",autoOp,4);
+    if(modo==0)n=menuLista("CONFIG. AUTOMATICO",autoOp,5);
     if(modo==1)n=menuLista("CONFIG. MANUAL",manualOp,7);
     if(modo==2)n=menuLista("CONFIG. CICLICO",ciclicoOp,11);
     if(modo==3)n=menuLista("CONFIG. DIRECTO",directoOp,9);
@@ -300,7 +305,8 @@ static void configurarModo(byte modo) {
     if(modo==0){
       if(n==0)cfgEnsayo[modo].tensionNominal=editarDecimal("TENSION NOMINAL",cfgEnsayo[modo].tensionNominal,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
-      else if(n==2)guardar=true; else if(n==3)volver=true;
+      else if(n==2)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==3)guardar=true; else if(n==4)volver=true;
     } else if(modo==1){
       if(n==0)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
@@ -463,7 +469,7 @@ static bool ejecutarEnsayoAutomatico() {
     float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
     float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
     bool aprobado=isfinite(v)&&isfinite(a)&&v>=vmin&&v<=vmax&&
-                  v<=limiteTensionActual()&&a<=LIMITE_CORRIENTE_ENSAYO_A;
+                  v<=limiteTensionActual()&&a<=c.corrienteMax;
     if (aprobado) aprobados++;
     activarRelesCarga(false);
     registrarSD("AUTOMATICO","PRUEBA","OFF",prueba,
