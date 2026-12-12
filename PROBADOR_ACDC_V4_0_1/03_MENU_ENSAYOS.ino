@@ -1,7 +1,7 @@
 /*
   PROBADOR AC/DC V4.0.1 - MODULO 03
   Configuracion de AUTOMATICO, MANUAL, CICLICO y DIRECTO.
-  Integra limites absolutos AC/DC, tolerancias, lectura INA219 DC
+  Integra limites absolutos AC/DC, tolerancias, INA219 solo para tension DC, ACS712 para corriente AC/DC
   y registro CSV. R1/R2 permanecen bloqueados por seguridad.
 */
 #include <Preferences.h>
@@ -266,6 +266,7 @@ static bool validarConfigModo(byte modo, String& motivo) {
     }
   }
   if (modo >= 2) {
+    if (c.temperaturaMax != 0 && !lm34OK) { motivo = "LM34 NO DISPONIBLE"; return false; }
     if (c.tiempoTotal == 0 || (modo == 2 && (c.tiempoOn == 0 || c.tiempoOn+c.tiempoOff == 0))) {
       motivo = "TIEMPOS INVALIDOS"; return false;
     }
