@@ -491,6 +491,7 @@ static bool ejecutarEnsayoAutomatico() {
   }
   String resultado = aprobados >= 2 ? "MAYORIA: APROBADO" : "MAYORIA: NO APROBADO";
   registrarSD("AUTOMATICO","RESULTADO","OFF",aprobados,resultado);
+  registrarSD("AUTOMATICO","FIN","OFF",aprobados,resultado);
   mensaje("RESULTADO AUTOMATICO", resultado.c_str());
   return true;
 }
@@ -539,9 +540,9 @@ static void ejecutarEnsayoContinuo(byte modo) {
       float v=NAN,a=NAN,t=NAN;
       if (!comprobarProtecciones(modo,cargaActiva,v,a,t,motivo)) break;
       if (modo==1) {
-        if (v<cfgEnsayo[modo].tensionMin || v>cfgEnsayo[modo].tensionMax) {
-          motivo="TENSION FUERA RANGO"; break;
-        }
+        float vmin=cfgEnsayo[modo].tensionMin*(1.0f-cfgEnsayo[modo].toleranciaPct/100.0f);
+        float vmax=cfgEnsayo[modo].tensionMax*(1.0f+cfgEnsayo[modo].toleranciaPct/100.0f);
+        if (v<vmin || v>vmax) { motivo="TENSION FUERA RANGO"; break; }
       } else if (modo>=2) {
         if (v<cfgEnsayo[modo].tensionMin || v>cfgEnsayo[modo].tensionMax) {
           motivo="TENSION FUERA RANGO"; break;
