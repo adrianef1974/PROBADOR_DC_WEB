@@ -3,7 +3,7 @@
   ESP32 DevKit V1. Bus I2C compartido, ADS1115 0x48.
   A0 = ACS712 acondicionado/dividido. A1 = ZMPT101B bajo.
   INA219 queda exclusivamente para tension DC (modulo principal).
-  R4 NO se usa para seleccionar rango: solo existe un ZMPT.
+  A2 = LM35. R4 NO se usa para seleccionar rango: solo existe un ZMPT.
 */
 #include <Adafruit_ADS1X15.h>
 #include <Preferences.h>
@@ -15,6 +15,7 @@ static Preferences prefsAnalog;
 static const byte ADS_ADDR = 0x48;
 static const byte ACS_CHANNEL = 0;   // A0
 static const byte ZMPT_CHANNEL = 1;  // A1
+static const byte LM35_CHANNEL = 2;   // A2
 static const uint16_t ACS_MUESTRAS_DEF = 430;
 static const float ACS_SENS_DC_DEF = 0.068f; // V/A experimental, OUT del sensor.
 static const float ACS_SENS_AC_DEF = 0.064f; // V/A provisional.
@@ -46,6 +47,7 @@ static float acsRmsActual_V = NAN;
 static float zmptRmsActual_V = NAN;
 static float zmptTensionActual_V = NAN;
 static float zmptFactorActual = NAN;
+extern bool lm35OK;
 
 void aplicarVelocidadADS() {
   switch (adsSPS) {
@@ -111,7 +113,48 @@ void inicializarModuloZMPT() {
   }
   ads1115.setGain(GAIN_ONE);
   aplicarVelocidadADS();
-  Serial.println("ADS1115 OK: A0=ACS712 A1=ZMPT BAJO");
+  Serial.println("ADS1115 OK: A0=ACS712 A1=ZMPT BAJO A2=LM35");
+}
+
+
+// LM35 en ADS1115 A2. El LM35 entrega 10 mV por grado Celsius.
+// El ADS1115 trabaja a 3,3 V (GAIN_ONE); la salida del LM35 es 0..1,5 V
+// en su rango nominal de 0..150 °C, por debajo de VDD del ADS1115.
+// Devuelve NAN si el canal no presenta una señal plausible.
+float leerTemperaturaLM35C() {
+  if (!ads1115OK) {
+    lm35OK = false;
+    return NAN;
+  }
+
+  double sumaV = 0.0;
+  const byte muestras = 8;
+  for (byte i = 0; i < muestras; i++) {
+    int16_t cuenta = ads1115.readADC_SingleEnded(LM35_CHANNEL);
+    float v = ads1115.computeVolts(cuenta);
+    if (!isfinite(v)) {
+      lm35OK = false;
+      return NAN;
+    }
+    sumaV += v;
+    delay(2);
+  }
+
+  float tensionV = (float)(sumaV / muestras);
+  // Rango de plausibilidad para detectar cable abierto/corto.
+  if (tensionV < 0.02f || tensionV > 1.50f) {
+    lm35OK = false;
+    return NAN;
+  }
+
+  float temperaturaC = tensionV * 100.0f;
+  if (!isfinite(temperaturaC) || temperaturaC < 2.0f || temperaturaC > 150.0f) {
+    lm35OK = false;
+    return NAN;
+  }
+
+  lm35OK = true;
+  return temperaturaC;
 }
 
 static float leerADSV(uint8_t canal) {
