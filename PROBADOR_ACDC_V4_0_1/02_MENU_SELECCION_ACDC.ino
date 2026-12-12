@@ -5,7 +5,7 @@ static void mostrarConfirmacionACDC(const char* tipo) {
     escribirLinea(0, String("SELECCION: ") + tipo);
     if (tipoMedicion == "DC") {
       String v = ina219OK
-        ? String(ina219.getBusVoltage_V(), 2) + " V"
+        ? String(leerTensionDC(), 2) + " V"
         : String("NO DISPONIBLE");
       escribirLinea(1, String("TENSION: ") + v);
       float corriente = leerCorrienteACS_A();
