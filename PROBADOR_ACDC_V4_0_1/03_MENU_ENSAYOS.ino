@@ -409,7 +409,7 @@ static bool hombreMuertoActivo() {
   return digitalRead(PIN_PULSADOR_HOMBRE_MUERTO) == LOW;
 }
 
-static bool comprobarProtecciones(byte modo, float &v, float &a, float &t, String &motivo) {
+static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
   v = leerTensionActualV();
   a = leerCorrienteACS_A();
   t = (modo >= 2 && cfgEnsayo[modo].temperaturaMax > 0.0f) ? leerTemperaturaLM35C() : NAN;
@@ -418,7 +418,7 @@ static bool comprobarProtecciones(byte modo, float &v, float &a, float &t, Strin
   if (v > limiteTensionActual()) { motivo = "SOBRETENSION"; return false; }
   if (!isfinite(a)) { motivo = "ACS SIN CALIBRAR"; return false; }
   if (a > LIMITE_CORRIENTE_ENSAYO_A) { motivo = "SOBRECORRIENTE"; return false; }
-  if (modo != 0 && (a < cfgEnsayo[modo].corrienteMin || a > cfgEnsayo[modo].corrienteMax)) {
+  if (modo != 0 && (modo == 1 || cargaActiva) && (a < cfgEnsayo[modo].corrienteMin || a > cfgEnsayo[modo].corrienteMax)) {
     motivo = "CORRIENTE FUERA RANGO"; return false;
   }
   if (modo >= 2 && cfgEnsayo[modo].temperaturaMax > 0.0f) {
@@ -537,7 +537,7 @@ static void ejecutarEnsayoContinuo(byte modo) {
     if (ahora-ultimaMuestra>=500UL) {
       ultimaMuestra=ahora;
       float v=NAN,a=NAN,t=NAN;
-      if (!comprobarProtecciones(modo,v,a,t,motivo)) break;
+      if (!comprobarProtecciones(modo,cargaActiva,v,a,t,motivo)) break;
       if (modo==1) {
         if (v<cfgEnsayo[modo].tensionMin || v>cfgEnsayo[modo].tensionMax) {
           motivo="TENSION FUERA RANGO"; break;
