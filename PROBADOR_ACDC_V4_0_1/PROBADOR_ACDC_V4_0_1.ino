@@ -142,7 +142,8 @@ void setup() {
   inicializarCarpetasRegistrosSD();
 
   mensaje("PROBADOR AC/DC", "VERSION 4.0.1");
-  wifiConectarGuardadas();
+  bool wifiConectado = wifiConectarGuardadas();
+  if (!wifiConectado) wifiLevantarAP(); // AP local de respaldo si no conecta a una red guardada.
   iniciarServidorWeb();
 
   // Seleccion obligatoria AC/DC al terminar la secuencia Wi-Fi.
