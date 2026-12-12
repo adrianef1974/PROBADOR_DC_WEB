@@ -20,7 +20,7 @@ const int RELES_OFF = HIGH; // Modulo de reles activo en LOW.
 LiquidCrystal_I2C* lcd = nullptr;
 Adafruit_INA219 ina219;
 bool lcdOK = false, ina219OK = false, sdOK = false;
-bool ads1115OK = false;
+bool ads1115OK = false;\nbool lm34OK = false; // Sensor aun no integrado: permanece NO DISPONIBLE.
 String tipoMedicion = "AC";
 
 int menuLista(const char* titulo, const char* const opciones[], int cantidad);
