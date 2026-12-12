@@ -10,7 +10,7 @@
 static const char* const nombresModo[] = {"AUTOMATICO","MANUAL","CICLICO","DIRECTO"};
 static const float LIMITE_TENSION_AC = 60.0f;
 static const float LIMITE_TENSION_DC = 26.0f;
-static const float LIMITE_CORRIENTE_INA219_A = 2.0f; // Calibracion 32V/2A usada en la prueba de referencia.
+static const float LIMITE_CORRIENTE_ENSAYO_A = 2.0f; // Limite inicial conservador; no representa el maximo del ACS712.
 
 struct ConfigModoEnsayo {
   float tensionNominal;
@@ -35,18 +35,14 @@ static float limiteTensionActual() {
   return (tipoMedicion == "AC") ? LIMITE_TENSION_AC : LIMITE_TENSION_DC;
 }
 
-float leerCorrienteINA219A() {
-  if (tipoMedicion != "DC" || !ina219OK) return NAN;
-  float a = ina219.getCurrent_mA() / 1000.0f;
-  if (!isfinite(a)) return NAN;
-  return a;
+float leerCorrienteACS_A() {
+  // Compatibilidad temporal con referencias antiguas: INA219 NO mide corriente.
+  return leerCorrienteACS_A();
 }
 
 static float leerTensionActualV() {
   if (tipoMedicion == "AC") return leerTensionAC();
-  if (!ina219OK) return NAN;
-  float v = ina219.getBusVoltage_V();
-  return isfinite(v) ? v : NAN;
+  return leerTensionDC();
 }
 
 static String carpetaModoSD(const String& modo) {
@@ -84,7 +80,7 @@ static void registrarSD(const String& modo, const String& evento,
   }
 
   float v = leerTensionActualV();
-  float a = leerCorrienteINA219A();
+  float a = leerCorrienteACS_A();
   archivo.print(millis()); archivo.print(',');
   archivo.print(modo); archivo.print(',');
   archivo.print(evento); archivo.print(',');
@@ -270,7 +266,7 @@ static bool validarConfigModo(byte modo, String& motivo) {
   if (modo != 0) {
     if (!isfinite(c.corrienteMin) || !isfinite(c.corrienteMax) ||
         c.corrienteMin < 0 || c.corrienteMax <= c.corrienteMin ||
-        c.corrienteMax > LIMITE_CORRIENTE_INA219_A) {
+        c.corrienteMax > LIMITE_CORRIENTE_ENSAYO_A) {
       motivo = "RANGO CORRIENTE INVALIDO"; return false;
     }
   }
@@ -323,8 +319,8 @@ static void configurarModo(byte modo) {
       if(n==0)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
       else if(n==2)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
-      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
-      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
       else if(n==5)guardar=true; else if(n==6)volver=true;
     } else if(modo==2){
       if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
@@ -332,8 +328,8 @@ static void configurarModo(byte modo) {
       else if(n==2)cfgEnsayo[modo].tiempoOff=editarTiempo("TIEMPO OFF",cfgEnsayo[modo].tiempoOff);
       else if(n==3)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==4)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
-      else if(n==5)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
-      else if(n==6)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==5)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==6)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
       else if(n==7)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
       else if(n==8)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
       else if(n==9)guardar=true; else if(n==10)volver=true;
@@ -341,8 +337,8 @@ static void configurarModo(byte modo) {
       if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
       else if(n==1)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==2)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
-      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
-      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_INA219_A,"A");
+      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
       else if(n==5)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
       else if(n==6)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
       else if(n==7)guardar=true; else if(n==8)volver=true;
@@ -370,7 +366,7 @@ static String textoTensionActual() {
   return String(v,2)+" V";
 }
 static String textoCorrienteActual() {
-  float a=leerCorrienteINA219A();
+  float a=leerCorrienteACS_A();
   if(!isfinite(a))return (tipoMedicion=="AC")?"NO DISP. (AC)":"NO DISPONIBLE";
   return String(a,3)+" A";
 }
@@ -444,9 +440,12 @@ void menuEnsayos(byte modoInicial) {
     }
     if(modo==0 && tipoMedicion=="DC" && !ina219OK){mostrarBloqueoEnsayo(modo,"INA219 NO DISP.");continue;}
 
-    // La medicion y configuracion quedan implementadas, pero no se aplica
-    // carga: la etapa R1/R2 sigue interbloqueada hasta validacion fisica.
-    String detalle="CONFIG OK; POTENCIA BLOQUEADA; V="+textoTensionActual()+"; I="+textoCorrienteActual();
+    float corrienteEntrada=leerCorrienteACS_A();
+    if(!isfinite(corrienteEntrada)){mostrarBloqueoEnsayo(modo,"ACS712 SIN CALIBRAR");continue;}
+
+    // Interbloqueo de potencia conservado hasta validar en banco divisor ACS,
+    // contactos R1/R2/R3, pulsador de seguridad y etapa de carga.
+    String detalle="SENSORES OK; POTENCIA BLOQUEADA; V="+textoTensionActual()+"; I="+textoCorrienteActual();
     mostrarBloqueoEnsayo(modo,detalle);
     activarRelesCarga(false);
   }
