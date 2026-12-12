@@ -2,7 +2,7 @@
   PROBADOR AC/DC V4.0.1 - MODULO 03
   Configuracion de AUTOMATICO, MANUAL, CICLICO y DIRECTO.
   Integra limites absolutos AC/DC, tolerancias, INA219 solo para tension DC, ACS712 para corriente AC/DC
-  y registro CSV. R1/R2 permanecen bloqueados por seguridad.
+  y registro CSV. R1/R2 operan mediante secuencia de relés configurada.
 */
 #include <Preferences.h>
 #include <math.h>
