@@ -175,26 +175,92 @@ static String formatoTiempo(uint32_t s) {
   return String(b);
 }
 
+static int contarDigitos(const String& texto) {
+  int cantidad = 0;
+  for (unsigned int i = 0; i < texto.length(); i++) {
+    if (texto[i] >= '0' && texto[i] <= '9') cantidad++;
+  }
+  return cantidad;
+}
+
+static int posicionDigitoDesdeDerecha(const String& texto, int digito) {
+  int encontrado = 0;
+  for (int i = (int)texto.length() - 1; i >= 0; i--) {
+    if (texto[i] >= '0' && texto[i] <= '9') {
+      if (encontrado == digito) return i;
+      encontrado++;
+    }
+  }
+  return 0;
+}
+
 static float editarDecimal(const char* titulo, float actual,
                            float paso, float maximo, const char* unidad) {
   float valor = actual;
   if (!isfinite(valor) || valor < 0) valor = 0;
+  if (!isfinite(paso) || paso <= 0) paso = 0.01f;
+
+  int decimales = 0;
+  float escala = paso;
+  while (escala < 1.0f && decimales < 4) {
+    escala *= 10.0f;
+    decimales++;
+  }
+
+  int cantidadDigitos = contarDigitos(String(maximo, decimales));
+  if (cantidadDigitos < 1) cantidadDigitos = 1;
+  int digitoSeleccionado = 0; // 0 = menor valor decimal disponible.
   bool redibujar = true;
+
   while (true) {
     atenderServidorWeb();
     if (redibujar) {
+      String numero = String(valor, decimales);
+      String linea = "VALOR: " + numero + " " + unidad;
       escribirLinea(0, titulo);
-      escribirLinea(1, "VALOR: " + String(valor, 2) + " " + unidad);
-      escribirLinea(2, "ARR/ABA: CAMBIAR");
-      escribirLinea(3, "SW: GUARDAR");
+      escribirLinea(1, linea);
+      escribirLinea(2, "IZQ/DER: DIGITO");
+      escribirLinea(3, "ARR/ABA: +/-  SW: OK");
+
+      if (lcdOK && lcd != nullptr) {
+        int posicion = 7 + posicionDigitoDesdeDerecha(numero, digitoSeleccionado);
+        if (posicion > 19) posicion = 19;
+        lcd->setCursor(posicion, 1);
+        lcd->blink();
+      }
       redibujar = false;
     }
+
+    int x = analogRead(PIN_VRX);
     int y = analogRead(PIN_VRY);
-    if (y < 1100) { valor += paso; if (valor > maximo) valor = maximo; redibujar=true; delay(160); }
-    else if (y > 3000) { valor -= paso; if (valor < 0) valor=0; redibujar=true; delay(160); }
+
+    if (x < 1100) {
+      digitoSeleccionado = (digitoSeleccionado + 1) % cantidadDigitos;
+      redibujar = true;
+      delay(190);
+    } else if (x > 3000) {
+      digitoSeleccionado = (digitoSeleccionado + cantidadDigitos - 1) % cantidadDigitos;
+      redibujar = true;
+      delay(190);
+    }
+
+    float incremento = paso * powf(10.0f, (float)digitoSeleccionado);
+    if (y < 1100) {
+      valor += incremento;
+      if (valor > maximo) valor = maximo;
+      redibujar = true;
+      delay(160);
+    } else if (y > 3000) {
+      valor -= incremento;
+      if (valor < 0) valor = 0;
+      redibujar = true;
+      delay(160);
+    }
+
     if (digitalRead(PIN_SW) == LOW) {
       delay(40);
       while (digitalRead(PIN_SW) == LOW) { atenderServidorWeb(); delay(5); }
+      if (lcdOK && lcd != nullptr) lcd->noBlink();
       return valor;
     }
   }
@@ -202,22 +268,53 @@ static float editarDecimal(const char* titulo, float actual,
 
 static uint32_t editarTiempo(const char* titulo, uint32_t actual) {
   uint32_t valor = actual;
+  byte campoSeleccionado = 2; // Comienza en segundos; izquierda pasa a minutos/horas.
+  const uint32_t incrementos[] = {3600UL, 60UL, 1UL};
   bool redibujar = true;
+
   while (true) {
     atenderServidorWeb();
     if (redibujar) {
       escribirLinea(0, titulo);
       escribirLinea(1, formatoTiempo(valor));
-      escribirLinea(2, "ARR/ABA: +/- 1 SEG");
-      escribirLinea(3, "SW: GUARDAR");
+      escribirLinea(2, "IZQ/DER: H  M  S");
+      escribirLinea(3, "ARR/ABA: +/-  SW: OK");
+      if (lcdOK && lcd != nullptr) {
+        lcd->setCursor((byte)(campoSeleccionado * 3), 1);
+        lcd->blink();
+      }
       redibujar = false;
     }
-    int y=analogRead(PIN_VRY);
-    if(y<1100){if(valor<86400UL)valor++;redibujar=true;delay(120);}
-    else if(y>3000){if(valor>0)valor--;redibujar=true;delay(120);}
-    if(digitalRead(PIN_SW)==LOW){
+
+    int x = analogRead(PIN_VRX);
+    int y = analogRead(PIN_VRY);
+    if (x < 1100) {
+      campoSeleccionado = (campoSeleccionado == 0) ? 2 : campoSeleccionado - 1;
+      redibujar = true;
+      delay(190);
+    } else if (x > 3000) {
+      campoSeleccionado = (campoSeleccionado + 1) % 3;
+      redibujar = true;
+      delay(190);
+    }
+
+    uint32_t incremento = incrementos[campoSeleccionado];
+    if (y < 1100) {
+      if (valor <= 86400UL - incremento) valor += incremento;
+      else valor = 86400UL;
+      redibujar = true;
+      delay(160);
+    } else if (y > 3000) {
+      if (valor >= incremento) valor -= incremento;
+      else valor = 0;
+      redibujar = true;
+      delay(160);
+    }
+
+    if (digitalRead(PIN_SW) == LOW) {
       delay(40);
-      while(digitalRead(PIN_SW)==LOW){atenderServidorWeb();delay(5);}
+      while (digitalRead(PIN_SW) == LOW) { atenderServidorWeb(); delay(5); }
+      if (lcdOK && lcd != nullptr) lcd->noBlink();
       return valor;
     }
   }
