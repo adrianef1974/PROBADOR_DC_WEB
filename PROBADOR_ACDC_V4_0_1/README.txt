@@ -26,7 +26,8 @@ ARQUITECTURA DE MEDICION
 - ADS1115 direccion 0x48, bus I2C compartido:
   - A0 = salida ACS712 de 30 A, con divisor/acondicionador.
   - A1 = salida del unico ZMPT101B de rango bajo.
-  - A2 reservado para LM34 (temperatura futura).
+  - A2 = LM35 TO-92 (temperatura), alimentado a 5 V; salida medida por ADS1115.
+  - El LM35 entrega 10 mV/°C; conversión: temperatura_C = tensión_A2_V x 100.
   - A3 libre.
 - Un solo ACS712 se utiliza para corriente AC y DC.
 - Un solo ZMPT de rango bajo. Se elimina la seleccion de dos rangos y R4 no conmuta sensores.
@@ -50,10 +51,10 @@ CALIBRACION Y CONFIGURACION TECNICA
 - Limite inicial de corriente de ensayo: 2.0 A, conservador y editable por los limites de cada modo; no es el maximo del ACS712 ni una especificacion certificada de la etapa de potencia.
 
 TEMPERATURA
-- LM34 aun no integrado ni validado; diagnostico y monitor web deben mostrar NO DISPONIBLE.
-- En CICLICO y DIRECTO, si el corte de temperatura esta activado (valor distinto de cero), la configuracion se bloquea mientras lm34OK sea false.
-- Se puede dejar el corte termico en 0=OFF para configurar esos modos, pero el sensor seguira figurando NO DISPONIBLE.
-- La calibracion de temperatura queda pendiente hasta integrar el LM34.
+- LM35 TO-92 probado inicialmente: 5 V de alimentacion; 0.277 V (27.7 °C) en reposo y 0.300 V (30.0 °C) al calentarlo con el dedo.
+- LM35 conectado a ADS1115 A2; el firmware promedia 8 lecturas y convierte con 10 mV/°C.
+- Diagnostico, monitor web y registro CSV consultan la temperatura real; el canal se marca no disponible si la señal queda fuera del rango plausible.
+- En CICLICO y DIRECTO, la configuracion con corte termico requiere LM35 detectado. La desconexion automática por sobretemperatura todavía NO está habilitada: falta implementar y validar el ciclo de ensayo y su respuesta de seguridad.
 
 MODOS / LIMITACIONES DE ESTA REVISION
 - Se conserva la estructura de menus AUTOMATICO, MANUAL, CICLICO y DIRECTO y sus parametros previos.
@@ -76,4 +77,4 @@ INSTALACION
 7. Entrar en CONFIGURACION > CONFIG. TECNICA e ingresar la relacion real del divisor ACS antes de habilitar la lectura de corriente.
 
 VALIDACION
-Esta revision fue editada en GitHub, pero NO fue compilada ni probada fisicamente por el asistente. Debe compilarse en Arduino IDE y probarse en banco con baja tension aislada. No se habilita aun la etapa de potencia: antes hay que verificar la relacion del divisor ACS, niveles maximos instantaneos en A0/A1, contactos del rele, lampara serie, conexion de carga y pulsador de seguridad. La temperatura se completa cuando se instale y calibre el LM34.
+Esta revision fue editada en GitHub, pero NO fue compilada ni probada fisicamente por el asistente. Debe compilarse en Arduino IDE y probarse en banco con baja tension aislada. No se habilita aun la etapa de potencia: antes hay que verificar la relacion del divisor ACS, niveles maximos instantaneos en A0/A1, contactos del rele, lampara serie, conexion de carga y pulsador de seguridad. La lectura del LM35 está integrada en esta revisión, pero debe compilarse y validarse con ADS1115 antes de habilitar cualquier corte térmico.
