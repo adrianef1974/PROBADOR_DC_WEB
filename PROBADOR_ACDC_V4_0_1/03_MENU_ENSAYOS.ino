@@ -12,19 +12,6 @@ static const float LIMITE_TENSION_AC = 12.4f;
 static const float LIMITE_TENSION_DC = 26.0f;
 static const float LIMITE_CORRIENTE_ENSAYO_A = 2.0f; // Limite inicial conservador; no representa el maximo del ACS712.
 
-struct ConfigModoEnsayo {
-  float tensionNominal;
-  float toleranciaPct;
-  float tensionMin;
-  float tensionMax;
-  float corrienteMin;
-  float corrienteMax;
-  uint32_t tiempoTotal;
-  uint32_t tiempoOn;
-  uint32_t tiempoOff;
-  float temperaturaMax;
-  uint32_t intervaloRegistro;
-};
 static ConfigModoEnsayo cfgEnsayo[4];
 static Preferences prefsEnsayo;
 static String archivoEnsayoSD = "";
