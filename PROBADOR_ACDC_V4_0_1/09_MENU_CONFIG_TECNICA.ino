@@ -21,9 +21,15 @@ void menuConfigTecnica() {
       acsFactorDivisor=editarDecimal("FACTOR DIVISOR",acsFactorDivisor,0.01f,20.0f,"x");
       // Solo se habilita la conversion ACS tras la confirmacion explicita
       // del valor del divisor por parte del usuario en esta pantalla.
-      acsDivisorValidado=true;
-      guardarConfigAnalogica();
-      mensaje("DIVISOR ACS","VALOR GUARDADO");
+      if(acsFactorDivisor<=1.0f) {
+        acsDivisorValidado=false;
+        guardarConfigAnalogica();
+        mensaje("FACTOR NO VALIDO","DEBE SER MAYOR A 1");
+      } else {
+        acsDivisorValidado=true;
+        guardarConfigAnalogica();
+        mensaje("DIVISOR ACS","VALOR GUARDADO");
+      }
     } else if(n==1) {
       acsFiltroAlpha=editarDecimal("FILTRO ALPHA",acsFiltroAlpha,0.05f,1.0f,"");
       guardarConfigAnalogica();
