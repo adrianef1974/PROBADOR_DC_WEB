@@ -611,6 +611,7 @@ static void finalizarEnsayo(byte modo, const String &resultado, uint32_t inicio,
 
 static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
   const ConfigModoEnsayo &c = cfgEnsayo[0];
+  modoActualWeb = "AUTOMATICO";
   byte aprobados = 0;
   registrarSD("AUTOMATICO", "INICIO_PRUEBA", "OFF", 0,
               String("PRUEBA ") + numeroPrueba);
