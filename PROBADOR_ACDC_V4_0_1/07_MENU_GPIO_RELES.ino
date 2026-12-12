@@ -1,6 +1,6 @@
 /*
   PROBADOR DC V4 - CONFIGURACION Y PRUEBA DE RELES
-  Modulo activo en LOW. Prueba breve individual, sin cargas conectadas.
+  MAPA DEFINITIVO: R1=GPIO25, R2=GPIO26, R3=GPIO16, R4=GPIO17.\n  Modulo activo en LOW. Prueba breve individual, sin cargas conectadas.
   No habilita MOSFET ni las etapas de potencia del probador.
 */
 
@@ -35,7 +35,7 @@ static void probarReleIndividual(byte numero) {
 
 void menuGPIO() {
   const char* const op[] = {
-    "ESTADO DE GPIO",
+    "MAPA R1:25 R2:26",
     "PROBAR RELE 1",
     "PROBAR RELE 2",
     "PROBAR RELE 3",
@@ -53,7 +53,7 @@ void menuGPIO() {
 
     if (n == 0) {
       apagarTodosLosReles();
-      mensaje("RELES EN REPOSO", "TODOS APAGADOS");
+      mensaje("R1:25 R2:26", "R3:16 R4:17");
     } else if (n >= 1 && n <= 4) {
       probarReleIndividual((byte)n);
     } else if (n == 5) {
