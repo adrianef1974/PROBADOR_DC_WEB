@@ -3,14 +3,24 @@
   ESP32 DevKit V1. Bus I2C compartido, ADS1115 0x48.
   A0 = ACS712 acondicionado/dividido. A1 = ZMPT101B bajo.
   INA219 queda exclusivamente para tension DC (modulo principal).
-  A2 = LM35. R4 NO se usa para seleccionar rango: solo existe un ZMPT.
+  A2 = LM35 opcional. GPIO27 = DS18B20. Ambos sensores se habilitan desde CONFIG. TECNICA.
 */
 #include <Adafruit_ADS1X15.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
 #include <Preferences.h>
 #include <math.h>
 
 static Adafruit_ADS1115 ads1115;
 static Preferences prefsAnalog;
+static const byte PIN_DS18B20 = 27;
+static OneWire busTemperatura(PIN_DS18B20);
+static DallasTemperature sensorDS18B20(&busTemperatura);
+static bool ds18b20Inicializado = false;
+static bool conversionDS18Pendiente = false;
+static uint32_t inicioConversionDS18 = 0;
+static uint32_t ultimaLecturaDS18 = 0;
+static float ultimaTemperaturaDS18 = NAN;
 
 static const byte ADS_ADDR = 0x48;
 static const byte ACS_CHANNEL = 0;   // A0
@@ -48,6 +58,10 @@ static float zmptRmsActual_V = NAN;
 static float zmptTensionActual_V = NAN;
 static float zmptFactorActual = NAN;
 extern bool lm35OK;
+extern bool ds18b20OK;
+extern bool temperaturaOK;
+bool lm35Habilitado = true;
+bool ds18b20Habilitado = false;
 
 void aplicarVelocidadADS() {
   switch (adsSPS) {
@@ -73,6 +87,8 @@ static void cargarConfigAnalogica() {
   tensionDCOffset = prefsAnalog.getFloat("vdoff", 0.0f);
   acsCeroValido = prefsAnalog.getBool("azok", false);
   acsDivisorValidado = prefsAnalog.getBool("advok", false);
+  lm35Habilitado = prefsAnalog.getBool("tLM35", true);
+  ds18b20Habilitado = prefsAnalog.getBool("tDS18", false);
   prefsAnalog.end();
 
   if (!isfinite(acsSensDC_VA) || acsSensDC_VA < 0.001f || acsSensDC_VA > 1.0f) acsSensDC_VA=ACS_SENS_DC_DEF;
@@ -101,6 +117,8 @@ void guardarConfigAnalogica() {
   prefsAnalog.putFloat("vdoff",tensionDCOffset);
   prefsAnalog.putBool("azok",acsCeroValido);
   prefsAnalog.putBool("advok",acsDivisorValidado);
+  prefsAnalog.putBool("tLM35",lm35Habilitado);
+  prefsAnalog.putBool("tDS18",ds18b20Habilitado);
   prefsAnalog.end();
 }
 
@@ -117,44 +135,93 @@ void inicializarModuloZMPT() {
 }
 
 
-// LM35 en ADS1115 A2. El LM35 entrega 10 mV por grado Celsius.
-// El ADS1115 trabaja a 3,3 V (GAIN_ONE); la salida del LM35 es 0..1,5 V
-// en su rango nominal de 0..150 °C, por debajo de VDD del ADS1115.
-// Devuelve NAN si el canal no presenta una señal plausible.
+// LM35 conectado a ADS1115 A2. Se conserva la conversion original.
 float leerTemperaturaLM35C() {
-  if (!ads1115OK) {
+  if (!lm35Habilitado || !ads1115OK) {
     lm35OK = false;
     return NAN;
   }
-
   double sumaV = 0.0;
   const byte muestras = 8;
   for (byte i = 0; i < muestras; i++) {
-    int16_t cuenta = ads1115.readADC_SingleEnded(LM35_CHANNEL);
-    float v = ads1115.computeVolts(cuenta);
-    if (!isfinite(v)) {
-      lm35OK = false;
-      return NAN;
-    }
+    float v = ads1115.computeVolts(ads1115.readADC_SingleEnded(LM35_CHANNEL));
+    if (!isfinite(v)) { lm35OK = false; return NAN; }
     sumaV += v;
     delay(2);
   }
-
   float tensionV = (float)(sumaV / muestras);
-  // Rango de plausibilidad para detectar cable abierto/corto.
-  if (tensionV < 0.02f || tensionV > 1.50f) {
-    lm35OK = false;
-    return NAN;
-  }
-
+  if (tensionV < 0.02f || tensionV > 1.50f) { lm35OK = false; return NAN; }
   float temperaturaC = tensionV * 100.0f;
   if (!isfinite(temperaturaC) || temperaturaC < 2.0f || temperaturaC > 150.0f) {
-    lm35OK = false;
-    return NAN;
+    lm35OK = false; return NAN;
   }
-
   lm35OK = true;
   return temperaturaC;
+}
+
+// DS18B20 en GPIO27. Conversion asincronica a 10 bits para no bloquear
+// el ciclo principal; se conserva la ultima lectura valida durante un maximo de 1 s.
+void inicializarSensorTemperatura() {
+  sensorDS18B20.begin();
+  sensorDS18B20.setResolution(10);
+  sensorDS18B20.setWaitForConversion(false);
+  ds18b20Inicializado = (sensorDS18B20.getDeviceCount() > 0);
+  ds18b20OK = false;
+  ultimaTemperaturaDS18 = NAN;
+  conversionDS18Pendiente = false;
+  if (ds18b20Inicializado) {
+    sensorDS18B20.requestTemperatures();
+    conversionDS18Pendiente = true;
+    inicioConversionDS18 = millis();
+    Serial.println("DS18B20 DETECTADO EN GPIO27");
+  } else {
+    Serial.println("DS18B20 NO DETECTADO EN GPIO27");
+  }
+}
+
+float leerTemperaturaDS18B20C() {
+  if (!ds18b20Habilitado || !ds18b20Inicializado) {
+    ds18b20OK = false;
+    return NAN;
+  }
+  uint32_t ahora = millis();
+  if (conversionDS18Pendiente &&
+      (uint32_t)(ahora - inicioConversionDS18) >= 200UL) {
+    float t = sensorDS18B20.getTempCByIndex(0);
+    conversionDS18Pendiente = false;
+    if (t == DEVICE_DISCONNECTED_C || !isfinite(t) || t < -20.0f || t > 125.0f) {
+      ultimaTemperaturaDS18 = NAN;
+      ds18b20OK = false;
+    } else {
+      ultimaTemperaturaDS18 = t;
+      ultimaLecturaDS18 = ahora;
+      ds18b20OK = true;
+    }
+  }
+  if (!conversionDS18Pendiente) {
+    sensorDS18B20.requestTemperatures();
+    conversionDS18Pendiente = true;
+    inicioConversionDS18 = ahora;
+  }
+  if (!isfinite(ultimaTemperaturaDS18) ||
+      (uint32_t)(ahora - ultimaLecturaDS18) > 1000UL) {
+    ds18b20OK = false;
+    return NAN;
+  }
+  ds18b20OK = true;
+  return ultimaTemperaturaDS18;
+}
+
+// Si ambos sensores estan habilitados y disponibles, se toma la temperatura
+// mas alta para que la proteccion termica no ignore el punto mas caliente.
+float leerTemperaturaC() {
+  float tLM35 = leerTemperaturaLM35C();
+  float tDS18 = leerTemperaturaDS18B20C();
+  temperaturaOK = isfinite(tLM35) || isfinite(tDS18);
+  if (isfinite(tLM35) && isfinite(tDS18)) return (tLM35 > tDS18) ? tLM35 : tDS18;
+  if (isfinite(tLM35)) return tLM35;
+  if (isfinite(tDS18)) return tDS18;
+  return NAN;
 }
 
 static float leerADSV(uint8_t canal) {
