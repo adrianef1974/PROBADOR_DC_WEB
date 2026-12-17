@@ -107,7 +107,7 @@ static void webEnviarEstado() {
   if (tipoMedicion == "DC" && ina219OK) v = leerTensionDC();
   else if (tipoMedicion == "AC" && ads1115OK) v = leerTensionAC();
   float a = leerCorrienteACS_A();
-  float t = leerTemperaturaLM35C();
+  float t = leerTemperaturaC();
   String j="{\"tipo\":\""+webEscaparJSON(tipoMedicion)+"\",";
   j+="\"modo\":\""+webEscaparJSON(modoActualWeb)+"\",";
   j+="\"tension\":";
