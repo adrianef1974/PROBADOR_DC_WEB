@@ -16,19 +16,15 @@ void menuDiagnostico() {
   } else if(n==4) {
     float t=leerTemperaturaLM35C();
     if(isfinite(t)){String s=String(t,1)+" C - A2";mensaje("LM35 DETECTADO",s.c_str());}
-    else mensaje("LM35 A2","NO DISPONIBLE");
-  } else if(n==5) {
-    float t=leerTemperaturaLM35C();
-    if(isfinite(t)){String s=String(t,1)+" C - A2";mensaje("LM35 DETECTADO",s.c_str());}
     else mensaje("LM35 A2","NO DISPONIBLE / OFF");
-  } else if(n==6) {
+  } else if(n==5) {
     float t=leerTemperaturaDS18B20C();
     if(isfinite(t)){String s=String(t,1)+" C - GPIO27";mensaje("DS18B20 DETECTADO",s.c_str());}
     else mensaje("DS18B20 GPIO27","NO DISPONIBLE / OFF");
-  } else if(n==7) mensaje("R1:25 R2:26","R3:16 R4:17");
-  else if(n==8) mensaje("MICRO SD",sdOK?"DETECTADA":"NO DISPONIBLE");
-  else if(n==9) mensaje("WIFI",WiFi.status()==WL_CONNECTED?"CONECTADO":"DESCONECTADO");
-  else if(n==10) {
+  } else if(n==6) mensaje("R1:25 R2:26","R3:16 R4:17");
+  else if(n==7) mensaje("MICRO SD",sdOK?"DETECTADA":"NO DISPONIBLE");
+  else if(n==8) mensaje("WIFI",WiFi.status()==WL_CONNECTED?"CONECTADO":"DESCONECTADO");
+  else if(n==9) {
     bool fallo=false;
     if(!lcdOK) fallo=true;
     if(!ina219OK) fallo=true;
