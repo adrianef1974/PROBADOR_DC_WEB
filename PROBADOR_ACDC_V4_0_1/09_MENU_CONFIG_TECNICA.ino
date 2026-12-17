@@ -10,12 +10,14 @@ void menuConfigTecnica() {
     "MUESTRAS POR LECTURA",
     "VELOCIDAD ADS1115",
     "AJUSTE ZMPT",
+    "LECTURA LM35 A2",
+    "LECTURA DS18B20 GPIO27",
     "GUARDAR",
     "VOLVER"
   };
   while(true) {
-    int n=menuLista("CONFIG. TECNICA",op,7);
-    if(n==6) return;
+    int n=menuLista("CONFIG. TECNICA",op,9);
+    if(n==8) return;
     if(n==0) {
       mensaje("FACTOR DIVISOR ACS","USE RELACION REAL");
       acsFactorDivisor=editarDecimal("FACTOR DIVISOR",acsFactorDivisor,0.01f,20.0f,"x");
@@ -54,6 +56,14 @@ void menuConfigTecnica() {
       guardarConfigAnalogica();
       mensaje("AJUSTE ZMPT","GUARDADO");
     } else if(n==5) {
+      lm35Habilitado = !lm35Habilitado;
+      guardarConfigAnalogica();
+      mensaje("LECTURA LM35 A2",lm35Habilitado?"HABILITADA":"DESHABILITADA");
+    } else if(n==6) {
+      ds18b20Habilitado = !ds18b20Habilitado;
+      guardarConfigAnalogica();
+      mensaje("DS18B20 GPIO27",ds18b20Habilitado?"HABILITADO":"DESHABILITADO");
+    } else if(n==7) {
       guardarConfigAnalogica();
       mensaje("CONFIG. TECNICA","CAMBIOS GUARDADOS");
     }
