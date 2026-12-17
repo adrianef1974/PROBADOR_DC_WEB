@@ -63,7 +63,7 @@ static void registrarSD(const String& modo, const String& evento,
 
   float v = leerTensionActualV();
   float a = leerCorrienteACS_A();
-  float t = leerTemperaturaLM35C();
+  float t = leerTemperaturaC();
   archivo.print(millis()); archivo.print(',');
   archivo.print(modo); archivo.print(',');
   archivo.print(evento); archivo.print(',');
@@ -355,7 +355,7 @@ static bool validarConfigModo(byte modo, String& motivo) {
     }
   }
   if (modo >= 2) {
-    if (c.temperaturaMax != 0 && !isfinite(leerTemperaturaLM35C())) {
+    if (c.temperaturaMax != 0 && !isfinite(leerTemperaturaC())) {
       motivo = "LM35 NO DISPONIBLE"; return false;
     }
     if (c.tiempoTotal == 0 || (modo == 2 && (c.tiempoOn == 0 || c.tiempoOn+c.tiempoOff == 0))) {
@@ -569,7 +569,7 @@ static void mostrarResultadoEnsayo(byte modo, uint32_t numero, const String& res
 static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &a, float &t, String &motivo) {
   v = leerTensionActualV();
   a = leerCorrienteACS_A();
-  t = (modo >= 2 && cfgEnsayo[modo].temperaturaMax > 0.0f) ? leerTemperaturaLM35C() : NAN;
+  t = (modo >= 2 && cfgEnsayo[modo].temperaturaMax > 0.0f) ? leerTemperaturaC() : NAN;
 
   if (!isfinite(v)) { motivo = "TENSION NO DISP."; return false; }
   if (v > limiteTensionActual()) { motivo = "SOBRETENSION"; return false; }
@@ -819,7 +819,7 @@ void menuEnsayos(byte modoInicial) {
       mostrarBloqueoEnsayo(modo,"ACS SIN CALIBRAR"); continue;
     }
     if (modo>=2 && cfgEnsayo[modo].temperaturaMax>0) {
-      float t=leerTemperaturaLM35C();
+      float t=leerTemperaturaC();
       if (!isfinite(t)) { mostrarBloqueoEnsayo(modo,"LM35 NO DISPONIBLE"); continue; }
     }
 
