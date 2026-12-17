@@ -356,7 +356,7 @@ static bool validarConfigModo(byte modo, String& motivo) {
   }
   if (modo >= 2) {
     if (c.temperaturaMax != 0 && !isfinite(leerTemperaturaC())) {
-      motivo = "LM35 NO DISPONIBLE"; return false;
+      motivo = "TEMP. NO DISPONIBLE"; return false;
     }
     if (c.tiempoTotal == 0 || (modo == 2 && (c.tiempoOn == 0 || c.tiempoOn+c.tiempoOff == 0))) {
       motivo = "TIEMPOS INVALIDOS"; return false;
@@ -820,7 +820,7 @@ void menuEnsayos(byte modoInicial) {
     }
     if (modo>=2 && cfgEnsayo[modo].temperaturaMax>0) {
       float t=leerTemperaturaC();
-      if (!isfinite(t)) { mostrarBloqueoEnsayo(modo,"LM35 NO DISPONIBLE"); continue; }
+      if (!isfinite(t)) { mostrarBloqueoEnsayo(modo,"TEMP. NO DISPONIBLE"); continue; }
     }
 
     if (!esperarPulsacionInicio(modo)) {
