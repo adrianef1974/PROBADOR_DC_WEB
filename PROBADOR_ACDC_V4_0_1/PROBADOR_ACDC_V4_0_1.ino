@@ -22,7 +22,10 @@ LiquidCrystal_I2C* lcd = nullptr;
 Adafruit_INA219 ina219;
 bool lcdOK = false, ina219OK = false, sdOK = false;
 bool ads1115OK = false;
-bool lm35OK = false; // LM35 conectado al ADS1115 A2; estado validado por lectura real.
+bool lm35OK = false; // Estado de lectura LM35 por ADS1115 A2.
+bool ds18b20OK = false; // Estado de lectura DS18B20 por GPIO27.
+bool temperaturaOK = false;
+extern bool lm35Habilitado, ds18b20Habilitado;
 extern float acsSensDC_VA, acsSensAC_VA, acsFactorDivisor, acsFiltroAlpha;
 extern float zmptAjusteFactor, tensionDCFactor, tensionDCOffset;
 extern uint16_t acsMuestras, adsSPS;
@@ -52,7 +55,10 @@ void menuMemoria();
 void menuRestaurar();
 void menuInfo();
 void inicializarModuloZMPT();
+void inicializarSensorTemperatura();
 float leerTemperaturaLM35C();
+float leerTemperaturaDS18B20C();
+float leerTemperaturaC();
 static float leerTensionAC();
 float leerCorrienteACS_A();
 static float leerTensionDC();
@@ -137,7 +143,7 @@ void setup() {
     ina219.setCalibration_32V_2A();
   }
   inicializarModuloZMPT();
-  (void)leerTemperaturaLM35C(); // Detecta LM35 en ADS1115 A2 sin habilitar la etapa de potencia.
+  inicializarSensorTemperatura(); // Inicializa DS18B20 en GPIO27; LM35 permanece en ADS A2.
 
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
