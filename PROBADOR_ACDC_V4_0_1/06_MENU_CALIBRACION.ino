@@ -1,6 +1,6 @@
 /*
   CALIBRACION INDEPENDIENTE DE TENSION Y CORRIENTE AC/DC.
-  La opcion TEMPERATURA muestra la lectura actual del LM35 en ADS A2.
+  La opcion TEMPERATURA muestra la lectura habilitada (LM35 A2 y/o DS18B20 GPIO27).
 */
 void menuCalibracion() {
   const char* const op[] = {
@@ -36,11 +36,11 @@ void menuCalibracion() {
       if(calibrarCeroACS()) mensaje("CERO ACS712","GUARDADO");
       else mensaje("CERO ACS712","ERROR ADS1115");
     } else if(n==5) {
-      float t = leerTemperaturaLM35C();
+      float t = leerTemperaturaC();
       if (isfinite(t)) {
         String valor = String(t, 1) + " C";
-        mensaje("TEMPERATURA LM35", valor.c_str());
-      } else mensaje("LM35", "NO DISPONIBLE A2");
+        mensaje("TEMPERATURA ACTUAL", valor.c_str());
+      } else mensaje("TEMPERATURA", "SIN SENSOR HABILITADO");
     }
   }
 }
