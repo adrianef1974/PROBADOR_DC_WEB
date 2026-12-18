@@ -207,7 +207,7 @@ static float editarDecimal(const char* titulo, float actual,
   while (true) {
     atenderServidorWeb();
     if (redibujar) {
-      String numero = String(valor, decimales);
+      String numero = String(valor, (unsigned int)decimales);
       int punto = numero.indexOf('.');
       byte enterosActuales = (punto >= 0) ? (byte)punto : (byte)numero.length();
       while (enterosActuales < digitosEnteros) {
