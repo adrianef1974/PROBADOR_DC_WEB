@@ -1,6 +1,6 @@
 PROBADOR AC/DC V4.0.2 - FIRMWARE INTEGRADO
 Repositorio: adrianef1974/PROBADOR_DC_WEB
-Rama de trabajo: v4.0.2-correcciones-integradas-20261212
+Rama de trabajo: v4.0.2-registro-doble-littlefs-20261219
 Base: v4.0.1-config-tecnica-acs712-20261211
 Punto de restauracion anterior: respaldo-v4.0.1-antes-calibracion-20261211
 
@@ -76,14 +76,19 @@ CALIBRACION Y CONFIGURACION
 - Filtro alpha, muestras y velocidad ADS1115 configurables.
 - Preferencias guardadas en NVS (Preferences).
 
-MICROSD Y SERVIDOR WEB
-- Carpetas /REGISTROS/AUTOMATICO, MANUAL, CICLICO y DIRECTO.
-- Cada ensayo guarda un CSV con tiempo, modo, evento, tipo, tension, corriente,
-  temperatura, estado de carga y detalle.
-- Menu Sistema y Memoria: estado SD, memoria ESP32, listado/borrado de CSV y
-  copia de registros a /RESPALDO.
-- Servidor web: monitor, temperatura, tension, corriente, listado/descarga y
-  borrado de registros.
+REGISTRO DOBLE: MEMORIA ESP32 + MICROSD
+- LittleFS en la memoria flash del ESP32 es la copia principal y se escribe
+  primero. La SD recibe una copia secundaria cuando esta disponible.
+- Carpetas en ambos almacenamientos: /REGISTROS/AUTOMATICO, MANUAL, CICLICO
+  y DIRECTO. Cada ensayo finalizado agrega una fila al CSV horizontal del modo.
+- Si la SD no se reconoce, el ensayo y el guardado local continúan. El firmware
+  vuelve a intentar montar la SD cada 30 segundos y sincroniza archivos pendientes.
+- La sincronización compara tamaños y reemplaza una copia SD incompleta para
+  evitar agregar filas duplicadas. Los registros del ESP32 no se borran al copiar.
+- La página web permite seleccionar MEMORIA ESP32 o MICRO SD, listar, descargar
+  y borrar manualmente los CSV de cada almacenamiento.
+- Advertencia de memoria LittleFS: 80% ocupado (aviso) y 90% (crítica), visible
+  en la página web y en la pantalla de MEMORIA ESP32. No se borran archivos solos.
 - Wi-Fi intenta las redes guardadas; si no conecta, levanta AP PROBADOR_DC_V4
   con clave 12345678. Panel de emergencia: http://192.168.4.1
 
