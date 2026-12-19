@@ -3,6 +3,7 @@
   LittleFS conserva la copia principal; SD recibe una copia cuando está disponible.
 */
 #include <LittleFS.h>
+#include <Preferences.h>
 
 static bool memoriaRegistrosOK = false;
 static String archivosRegistroLocal[4];
@@ -37,11 +38,31 @@ static bool crearCarpetasFS(fs::FS &sistema) {
 }
 
 bool inicializarMemoriaRegistrosESP32() {
-  // No formatear automáticamente: así se evita borrar registros existentes.
+  // El formato inicial se permite una sola vez. Si ya hubo registros,
+  // un fallo de montaje NO provoca formateo ni borrado automático.
+  Preferences prefsStorage;
+  prefsStorage.begin("registros", false);
+  bool inicializadaAntes = prefsStorage.getBool("lfsReady", false);
+  prefsStorage.end();
+
   memoriaRegistrosOK = LittleFS.begin(false);
+  if (!memoriaRegistrosOK && !inicializadaAntes) {
+    Serial.println("LITTLEFS: FORMATO INICIAL DE PARTICION NUEVA");
+    memoriaRegistrosOK = LittleFS.begin(true);
+    if (memoriaRegistrosOK) {
+      prefsStorage.begin("registros", false);
+      prefsStorage.putBool("lfsReady", true);
+      prefsStorage.end();
+    }
+  }
   if (!memoriaRegistrosOK) {
-    Serial.println("LITTLEFS: NO DISPONIBLE; REVISAR PARTICION DE DATOS");
+    Serial.println("LITTLEFS: NO DISPONIBLE; NO SE FORMATEA PARA PROTEGER REGISTROS");
     return false;
+  }
+  if (!inicializadaAntes) {
+    prefsStorage.begin("registros", false);
+    prefsStorage.putBool("lfsReady", true);
+    prefsStorage.end();
   }
   if (!crearCarpetasFS(LittleFS)) {
     memoriaRegistrosOK = false;
