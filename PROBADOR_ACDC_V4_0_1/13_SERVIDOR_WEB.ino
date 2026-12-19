@@ -11,6 +11,7 @@
 extern bool memoriaRegistrosDisponible();
 extern uint32_t memoriaRegistrosTotal();
 extern uint32_t memoriaRegistrosUsado();
+extern void revisarSDySincronizarRegistros();
 
 static WebServer servidorWeb(80);
 static bool servidorWebIniciado = false;
@@ -208,5 +209,6 @@ void iniciarServidorWeb() {
 }
 
 void atenderServidorWeb() {
+  revisarSDySincronizarRegistros();
   if(servidorWebIniciado)servidorWeb.handleClient();
 }
