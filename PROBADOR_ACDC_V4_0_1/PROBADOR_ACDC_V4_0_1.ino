@@ -145,9 +145,12 @@ void setup() {
   inicializarModuloZMPT();
   inicializarSensorTemperatura(); // Inicializa DS18B20 en GPIO27; LM35 permanece en ADS A2.
 
+  inicializarMemoriaRegistrosESP32(); // Memoria interna persistente: no depende de la microSD.
+
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
   inicializarCarpetasRegistrosSD();
+  if (sdOK) sincronizarRegistrosPendientesSD(); // Recupera copias locales pendientes.
 
   mensaje("PROBADOR AC/DC", "VERSION 4.0.2");
   bool wifiConectado = wifiConectarGuardadas();
