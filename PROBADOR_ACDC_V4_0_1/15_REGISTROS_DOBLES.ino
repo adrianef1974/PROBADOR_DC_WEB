@@ -57,7 +57,7 @@ static String nuevoNombreRegistro(fs::FS &sistema, const String& carpeta) {
     char nombre[24];
     snprintf(nombre, sizeof(nombre), "/ENSAYO_%06lu.csv", (unsigned long)n);
     String ruta = carpeta + nombre;
-    if (!sistema.exists(ruta.c_str())) return ruta;
+    if (!sistema.exists(ruta.c_str()) && (!sdOK || !SD.exists(ruta.c_str()))) return ruta;
   }
   return carpeta + "/ENSAYO_" + String(millis()) + ".csv";
 }
@@ -89,19 +89,10 @@ bool guardarRegistroDoble(const String& modo, const String& encabezado, const St
   }
 
   // La copia SD es secundaria: su fallo nunca invalida el registro local.
-  if (sdOK) {
-    if (!SD.exists(carpeta.c_str())) SD.mkdir(carpeta.c_str());
-    File destino = SD.open(rutaLocal.c_str(), FILE_APPEND);
-    if (destino) {
-      if (destino.size() == 0) destino.println(encabezado);
-      destino.println(fila);
-      destino.flush();
-      if (destino.getWriteError() != 0) sdOK = false;
-      destino.close();
-    } else {
-      sdOK = false;
-      Serial.println("MICROSD: COPIA NO DISPONIBLE; REGISTRO CONSERVADO EN ESP32");
-    }
+  // Se replica el archivo completo para mantener ambas copias idénticas.
+  if (sdOK && !copiarArchivoEntreFS(LittleFS, SD, rutaLocal, rutaLocal)) {
+    sdOK = false;
+    Serial.println("MICROSD: COPIA NO DISPONIBLE; REGISTRO CONSERVADO EN ESP32");
   }
   return true;
 }
