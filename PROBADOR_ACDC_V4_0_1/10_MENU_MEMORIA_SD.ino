@@ -1,4 +1,8 @@
 // SISTEMA Y MEMORIA SD: estado, listado, descarga web, borrado y respaldo de CSV.
+extern bool memoriaRegistrosDisponible();
+extern uint32_t memoriaRegistrosTotal();
+extern uint32_t memoriaRegistrosUsado();
+
 static String memoriaEnKB(uint32_t bytes) { return String(bytes/1024)+" KB"; }
 static String memoriaEnMB(uint32_t bytes) { return String(bytes/(1024UL*1024UL))+" MB"; }
 
@@ -20,10 +24,13 @@ static void mostrarPaginaMemoriaESP32(byte pagina) {
     escribirLinea(2,"PROGRAMA: "+memoriaEnKB(ESP.getSketchSize()));
     escribirLinea(3,"LIBRE OTA: "+memoriaEnKB(ESP.getFreeSketchSpace()));
   } else {
-    uint32_t psram=ESP.getPsramSize();
-    escribirLinea(1,psram?"PSRAM: "+memoriaEnKB(psram):"PSRAM: NO DISP.");
-    escribirLinea(2,sdOK?"MICRO SD: DETECTADA":"MICRO SD: NO DISP.");
-    escribirLinea(3,"SW: VOLVER");
+    uint32_t total=memoriaRegistrosTotal(), usado=memoriaRegistrosUsado();
+    uint32_t porcentaje=(memoriaRegistrosDisponible() && total)?(uint32_t)((uint64_t)usado*100ULL/total):0;
+    escribirLinea(1,memoriaRegistrosDisponible()?"ARCHIVOS: "+memoriaEnKB(usado):"LITTLEFS: NO DISP.");
+    escribirLinea(2,memoriaRegistrosDisponible()?"OCUPADO: "+String(porcentaje)+"%":"REVISAR PARTICION");
+    if(porcentaje>=90) escribirLinea(3,"CRITICA: DESCARGAR");
+    else if(porcentaje>=80) escribirLinea(3,"AVISO: CASI LLENA");
+    else escribirLinea(3,sdOK?"SD: OK - SW VOLVER":"SD: NO DISP. SW");
   }
   while(digitalRead(PIN_SW)==LOW) delay(10);
   while(true) {
