@@ -35,10 +35,43 @@ static String carpetaModoSD(const String& modo) {
   return "";
 }
 
+// Registro CSV horizontal: una fila completa por ensayo finalizado.
+struct RegistroFilaSD {
+  uint32_t numero;
+  float tension;
+  float corriente;
+  float temperatura;
+  uint32_t tiempoPrueba;
+  String mediciones[3];
+  String resultado;
+  bool activo;
+};
+static RegistroFilaSD filaSD = {};
+
+static String limpiarCampoCSV(String s) {
+  s.replace(',', ';'); s.replace('\\n', ' '); s.replace('\\r', ' ');
+  return s;
+}
+
+static uint32_t numeroDesdeDetalle(const String& detalle) {
+  int p = detalle.indexOf("PRUEBA ");
+  if (p < 0) return 0;
+  p += 7;
+  uint32_t n = 0;
+  while (p < (int)detalle.length() && isDigit(detalle[p])) {
+    n = n * 10 + (detalle[p] - '0');
+    p++;
+  }
+  return n;
+}
+
 static void registrarSD(const String& modo, const String& evento,
                         const String& estadoCarga, uint32_t tiempoModoSeg,
                         const String& detalle = "") {
   if (!sdOK) return;
+  if (evento == "APERTURA_SESION" || evento == "CIERRE" ||
+      evento == "BLOQUEADO" || evento == "CANCELADA") return;
+
   String carpeta = carpetaModoSD(modo);
   if (!carpeta.length()) return;
   if (!SD.exists("/REGISTROS")) SD.mkdir("/REGISTROS");
@@ -49,41 +82,95 @@ static void registrarSD(const String& modo, const String& evento,
     modoArchivoSD = modo;
   }
 
+  if (evento == "INICIO_PRUEBA") {
+    filaSD = {};
+    filaSD.activo = true;
+    filaSD.numero = numeroDesdeDetalle(detalle);
+    filaSD.tension = NAN;
+    filaSD.corriente = NAN;
+    filaSD.temperatura = NAN;
+    filaSD.tiempoPrueba = 0;
+    filaSD.mediciones[0] = "";
+    filaSD.mediciones[1] = "";
+    filaSD.mediciones[2] = "";
+    filaSD.resultado = "";
+    return;
+  }
+  if (!filaSD.activo) return;
+
+  float v = leerTensionActualV();
+  float a = leerCorrienteACS_A();
+  float t = leerTemperaturaC();
+  if (isfinite(v)) filaSD.tension = v;
+  if (isfinite(a)) filaSD.corriente = a;
+  if (isfinite(t)) filaSD.temperatura = t;
+  filaSD.tiempoPrueba = tiempoModoSeg;
+
+  if (modo == "AUTOMATICO" && evento == "MEDICION") {
+    byte n = 0;
+    if (detalle.indexOf("MEDICION 1") >= 0) n = 1;
+    else if (detalle.indexOf("MEDICION 2") >= 0) n = 2;
+    else if (detalle.indexOf("MEDICION 3") >= 0) n = 3;
+    if (n >= 1 && n <= 3) {
+      filaSD.mediciones[n-1] = (detalle.indexOf(";OK") >= 0) ? "OK" : "RECHAZADO";
+    }
+  }
+  if (evento == "RESULTADO" || evento == "FIN_PRUEBA") {
+    if (modo == "AUTOMATICO") {
+      int p = detalle.indexOf("MAYORIA:");
+      if (p >= 0) filaSD.resultado = limpiarCampoCSV(detalle.substring(p + 8));
+      if (!filaSD.resultado.length()) filaSD.resultado = limpiarCampoCSV(detalle);
+    } else {
+      filaSD.resultado = limpiarCampoCSV(detalle);
+    }
+  }
+
+  if (evento != "FIN_PRUEBA") return;
+
   File archivo = SD.open(archivoEnsayoSD.c_str(), FILE_APPEND);
   if (!archivo) {
     Serial.println("MICROSD: ERROR ABRIENDO ARCHIVO");
     sdOK = false;
     archivoEnsayoSD = "";
     modoArchivoSD = "";
+    filaSD.activo = false;
     return;
   }
+
   if (archivo.size() == 0) {
-    archivo.println("tiempo_ms,modo,evento,tipo,tension_V,corriente_A,temperatura_C,estado,tiempo_s,detalle");
+    if (modo == "AUTOMATICO")
+      archivo.println("numero,modo,tipo,tension,corriente,medicion1,medicion2,medicion3,resultado");
+    else if (modo == "MANUAL")
+      archivo.println("numero,modo,tipo,tension,corriente,resultado");
+    else
+      archivo.println("numero,modo,tipo,tension,corriente,temperatura,tiempo_prueba");
   }
 
-  float v = leerTensionActualV();
-  float a = leerCorrienteACS_A();
-  float t = leerTemperaturaC();
-  archivo.print(millis()); archivo.print(',');
+  archivo.print(filaSD.numero); archivo.print(',');
   archivo.print(modo); archivo.print(',');
-  archivo.print(evento); archivo.print(',');
   archivo.print(tipoMedicion); archivo.print(',');
-  if (isfinite(v)) archivo.print(v, 3); else archivo.print("NO DISPONIBLE");
+  if (isfinite(filaSD.tension)) archivo.print(filaSD.tension, 3);
   archivo.print(',');
-  if (isfinite(a)) archivo.print(a, 4); else archivo.print("NO DISPONIBLE");
-  archivo.print(",");
-  if (isfinite(t)) archivo.print(t, 2); else archivo.print("NO DISPONIBLE");
-  archivo.print(",");
-  archivo.print(estadoCarga); archivo.print(',');
-  archivo.print(tiempoModoSeg); archivo.print(',');
-  String d = detalle; d.replace(',', ';'); d.replace('\n', ' '); d.replace('\r', ' ');
-  archivo.println(d);
-  archivo.close();
+  if (isfinite(filaSD.corriente)) archivo.print(filaSD.corriente, 4);
 
-  if (evento == "CIERRE") {
-    archivoEnsayoSD = "";
-    modoArchivoSD = "";
+  if (modo == "AUTOMATICO") {
+    for (byte i=0; i<3; i++) {
+      archivo.print(',');
+      archivo.print(filaSD.mediciones[i]);
+    }
+    archivo.print(',');
+    archivo.println(limpiarCampoCSV(filaSD.resultado));
+  } else if (modo == "MANUAL") {
+    archivo.print(',');
+    archivo.println(limpiarCampoCSV(filaSD.resultado));
+  } else {
+    archivo.print(',');
+    if (isfinite(filaSD.temperatura)) archivo.print(filaSD.temperatura, 2);
+    archivo.print(',');
+    archivo.println(filaSD.tiempoPrueba);
   }
+  archivo.close();
+  filaSD.activo = false;
 }
 
 void inicializarCarpetasRegistrosSD() {
