@@ -6,6 +6,7 @@
 
 static bool memoriaRegistrosOK = false;
 static String archivosRegistroLocal[4];
+static bool copiarArchivoEntreFS(fs::FS &origenFS, fs::FS &destinoFS, const String& origen, const String& destino);
 
 static int indiceModoRegistro(const String& modo) {
   if (modo == "AUTOMATICO") return 0;
