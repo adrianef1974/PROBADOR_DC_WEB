@@ -7,6 +7,10 @@
 */
 
 #include <WebServer.h>
+#include <LittleFS.h>
+extern bool memoriaRegistrosDisponible();
+extern uint32_t memoriaRegistrosTotal();
+extern uint32_t memoriaRegistrosUsado();
 
 static WebServer servidorWeb(80);
 static bool servidorWebIniciado = false;
@@ -38,6 +42,7 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 <nav><button id="btnMonitor" class="sel" onclick="pagina('monitor')">MONITOR</button><button id="btnRegistros" onclick="pagina('registros')">REGISTROS</button></nav>
 <main>
 <section id="monitor">
+ <div class="panel hidden" id="avisoMemoria"></div>
  <div class="panel"><small>TIPO DE ENSAYO</small><div class="value cyan" id="tipo">--</div><small>MODO</small><div class="value" id="modo">--</div></div>
  <div class="grid">
   <div class="panel metric"><small>TENSIÓN</small><div class="value green" id="tension">--</div><span class="unit">V</span></div>
@@ -48,7 +53,8 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 </section>
 <section id="registros" class="hidden">
  <div class="panel"><b>REGISTROS DE ENSAYOS</b><p class="muted">Cada ensayo se guarda en un CSV independiente.</p>
-  <div id="sdNoDisponible" class="empty hidden">MICROSD: NO DISPONIBLE</div>
+  <div class="actions" style="margin:10px 0"><button id="almESP32" class="sel" onclick="seleccionarAlmacen('ESP32')">MEMORIA ESP32</button><button id="almSD" onclick="seleccionarAlmacen('SD')">MICRO SD</button></div>
+  <div id="estadoAlmacen" class="muted"></div>
   <div id="carpetas">
    <div class="folder" onclick="abrirCarpeta('AUTOMATICO')">📁 AUTOMÁTICO <span>›</span></div>
    <div class="folder" onclick="abrirCarpeta('MANUAL')">📁 MANUAL <span>›</span></div>
@@ -63,16 +69,16 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 </section>
 </main>
 <script>
-let carpetaActual='';
-function pagina(p){document.getElementById('monitor').classList.toggle('hidden',p!=='monitor');document.getElementById('registros').classList.toggle('hidden',p!=='registros');document.getElementById('btnMonitor').classList.toggle('sel',p==='monitor');document.getElementById('btnRegistros').classList.toggle('sel',p==='registros');if(p==='registros')verificarSD();}
-async function verificarSD(){try{let r=await fetch('/api/sd',{cache:'no-store'});let d=await r.json();let ok=!!d.disponible;document.getElementById('sdNoDisponible').classList.toggle('hidden',ok);document.getElementById('carpetas').classList.toggle('hidden',!ok);document.getElementById('contenidoCarpeta').classList.add('hidden');}catch(e){document.getElementById('sdNoDisponible').classList.remove('hidden');document.getElementById('carpetas').classList.add('hidden');}}
-async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent=d.corriente===null?'NO DISP.':Number(d.corriente).toFixed(3);document.getElementById('temperatura').textContent=d.temperatura===null?'NO DISP.':Number(d.temperatura).toFixed(1);document.getElementById('actualizacion').textContent='Actualización en tiempo real';}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
-async function abrirCarpeta(m){carpetaActual=m;document.getElementById('carpetas').classList.add('hidden');document.getElementById('contenidoCarpeta').classList.remove('hidden');document.getElementById('tituloCarpeta').textContent=m;await cargarLista()}
-function volverCarpetas(){document.getElementById('carpetas').classList.remove('hidden');document.getElementById('contenidoCarpeta').classList.add('hidden')}
-async function cargarLista(){let box=document.getElementById('lista');box.innerHTML='Cargando...';try{let r=await fetch('/api/registros?modo='+encodeURIComponent(carpetaActual));let d=await r.json();if(!d.archivos||!d.archivos.length){box.innerHTML='<div class="empty">No hay registros guardados</div>';return}box.innerHTML='';d.archivos.forEach(n=>{let row=document.createElement('div');row.className='file';let name=document.createElement('span');name.textContent=n.nombre+' ('+n.bytes+' bytes)';let actions=document.createElement('div');actions.className='actions';let dl=document.createElement('button');dl.textContent='DESCARGAR';dl.onclick=()=>location.href='/descargar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n.nombre);let del=document.createElement('button');del.textContent='BORRAR';del.className='danger';del.onclick=()=>borrarArchivo(n.nombre);actions.append(dl,del);row.append(name,actions);box.append(row)})}catch(e){box.textContent='Error leyendo la microSD'}}
-async function borrarArchivo(n){if(!confirm('¿Borrar '+n+'?'))return;let r=await fetch('/api/borrar?modo='+encodeURIComponent(carpetaActual)+'&archivo='+encodeURIComponent(n),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar el archivo')}
-
-async function borrarTodos(){if(!confirm('¿Borrar TODOS los registros de '+carpetaActual+'? Esta acción no se puede deshacer.'))return;let r=await fetch('/api/borrar-todos?modo='+encodeURIComponent(carpetaActual),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar la carpeta')}
+let carpetaActual='',almacenActual='ESP32';
+function pagina(p){document.getElementById('monitor').classList.toggle('hidden',p!=='monitor');document.getElementById('registros').classList.toggle('hidden',p!=='registros');document.getElementById('btnMonitor').classList.toggle('sel',p==='monitor');document.getElementById('btnRegistros').classList.toggle('sel',p==='registros');if(p==='registros')verificarAlmacen();}
+async function verificarAlmacen(){seleccionarAlmacen(almacenActual);}
+function seleccionarAlmacen(a){almacenActual=a;document.getElementById('almESP32').classList.toggle('sel',a==='ESP32');document.getElementById('almSD').classList.toggle('sel',a==='SD');document.getElementById('estadoAlmacen').textContent=a==='ESP32'?'Registros conservados en la memoria interna del ESP32':'Copia secundaria en tarjeta microSD';document.getElementById('contenidoCarpeta').classList.add('hidden');document.getElementById('carpetas').classList.remove('hidden');}
+async function actualizar(){try{let r=await fetch('/api/estado',{cache:'no-store'});if(!r.ok)throw 0;let d=await r.json();document.getElementById('tipo').textContent=d.tipo||'--';document.getElementById('modo').textContent=d.modo||'SIN ENSAYO';document.getElementById('tension').textContent=d.tension===null?'NO DISP.':Number(d.tension).toFixed(2);document.getElementById('corriente').textContent=d.corriente===null?'NO DISP.':Number(d.corriente).toFixed(3);document.getElementById('temperatura').textContent=d.temperatura===null?'NO DISP.':Number(d.temperatura).toFixed(1);document.getElementById('actualizacion').textContent='Actualización en tiempo real';let m=await (await fetch('/api/memoria',{cache:'no-store'})).json();let aviso=document.getElementById('avisoMemoria');if(!m.disponible){aviso.classList.remove('hidden');aviso.textContent='ATENCIÓN: memoria de registros ESP32 no disponible. Revisar partición LittleFS.';aviso.style.color='#ffaaaa';}else if(m.porcentaje>=90){aviso.classList.remove('hidden');aviso.textContent='MEMORIA ESP32 CASI LLENA ('+m.porcentaje+'%). Descargue o borre registros.';aviso.style.color='#ffaaaa';}else if(m.porcentaje>=80){aviso.classList.remove('hidden');aviso.textContent='ADVERTENCIA: memoria ESP32 ocupada al '+m.porcentaje+'%.';aviso.style.color='#ffd27a';}else{aviso.classList.add('hidden');}}catch(e){document.getElementById('actualizacion').textContent='Sin comunicación con el ESP32';}}
+async function abrirCarpeta(m){carpetaActual=m;document.getElementById('carpetas').classList.add('hidden');document.getElementById('contenidoCarpeta').classList.remove('hidden');document.getElementById('tituloCarpeta').textContent=m+' - '+almacenActual;await cargarLista();}
+function volverCarpetas(){document.getElementById('carpetas').classList.remove('hidden');document.getElementById('contenidoCarpeta').classList.add('hidden');}
+async function cargarLista(){let box=document.getElementById('lista');box.innerHTML='Cargando...';try{let r=await fetch('/api/registros?modo='+encodeURIComponent(carpetaActual)+'&almacen='+almacenActual);let d=await r.json();if(!d.disponible){box.innerHTML='<div class="empty">ALMACEN NO DISPONIBLE</div>';return;}if(!d.archivos||!d.archivos.length){box.innerHTML='<div class="empty">No hay registros guardados</div>';return;}box.innerHTML='';d.archivos.forEach(n=>{let row=document.createElement('div');row.className='file';let name=document.createElement('span');name.textContent=n.nombre+' ('+n.bytes+' bytes)';let actions=document.createElement('div');actions.className='actions';let dl=document.createElement('button');dl.textContent='DESCARGAR';dl.onclick=()=>location.href='/descargar?modo='+encodeURIComponent(carpetaActual)+'&almacen='+almacenActual+'&archivo='+encodeURIComponent(n.nombre);let del=document.createElement('button');del.textContent='BORRAR';del.className='danger';del.onclick=()=>borrarArchivo(n.nombre);actions.append(dl,del);row.append(name,actions);box.append(row);});}catch(e){box.textContent='Error leyendo registros';}}
+async function borrarArchivo(n){if(!confirm('¿Borrar '+n+' de '+almacenActual+'?'))return;let r=await fetch('/api/borrar?modo='+encodeURIComponent(carpetaActual)+'&almacen='+almacenActual+'&archivo='+encodeURIComponent(n),{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar el archivo');}
+async function borrarTodos(){if(!confirm('¿Borrar TODOS los registros de '+carpetaActual+' en '+almacenActual+'? Esta acción no se puede deshacer.'))return;let r=await fetch('/api/borrar-todos?modo='+encodeURIComponent(carpetaActual)+'&almacen='+almacenActual,{method:'POST'});if(r.ok)cargarLista();else alert('No se pudo borrar la carpeta');}
 actualizar();setInterval(actualizar,1000);
 </script></body></html>
 )rawliteral";
@@ -120,24 +126,29 @@ static void webEnviarEstado() {
   servidorWeb.send(200,"application/json; charset=utf-8",j);
 }
 
+static bool webFSDisponible(const String& almacen) {
+  return almacen == "SD" ? sdOK : memoriaRegistrosDisponible();
+}
+static fs::FS& webFS(const String& almacen) {
+  if (almacen == "SD") return SD;
+  return LittleFS;
+}
 static void webListarRegistros() {
-  if (!sdOK) { servidorWeb.send(200,"application/json","{\"disponible\":false,\"archivos\":[]}"); return; }
+  String almacen=servidorWeb.arg("almacen");
+  if(almacen!="SD" && almacen!="ESP32") almacen="ESP32";
+  if(!webFSDisponible(almacen)){servidorWeb.send(200,"application/json","{\"disponible\":false,\"archivos\":[]}");return;}
+  fs::FS& sistema=webFS(almacen);
   String carpeta=webCarpeta(servidorWeb.arg("modo"));
   if(carpeta.length()==0){servidorWeb.send(400,"application/json","{\"error\":\"modo invalido\"}");return;}
-  String j="{\"archivos\":[";
-  File dir=SD.open(carpeta.c_str());
+  String j="{\"disponible\":true,\"archivos\":[";
+  File dir=sistema.open(carpeta.c_str());
   bool primero=true;
   if(dir && dir.isDirectory()){
     File f=dir.openNextFile();
     while(f){
       if(!f.isDirectory()){
-        String nombre=String(f.name());
-        int p=nombre.lastIndexOf('/');if(p>=0)nombre=nombre.substring(p+1);
-        if(webNombreValido(nombre)){
-          if(!primero)j+=",";
-          j+="{\"nombre\":\""+webEscaparJSON(nombre)+"\",\"bytes\":"+String((unsigned long)f.size())+"}";
-          primero=false;
-        }
+        String nombre=String(f.name());int p=nombre.lastIndexOf('/');if(p>=0)nombre=nombre.substring(p+1);
+        if(webNombreValido(nombre)){if(!primero)j+=",";j+="{\"nombre\":\""+webEscaparJSON(nombre)+"\",\"bytes\":"+String((unsigned long)f.size())+"}";primero=false;}
       }
       f.close();f=dir.openNextFile();
     }
@@ -146,52 +157,45 @@ static void webListarRegistros() {
   j+="]}";
   servidorWeb.send(200,"application/json; charset=utf-8",j);
 }
-
 static void webDescargar() {
-  if (!sdOK) { servidorWeb.send(503,"text/plain","MICROSD NO DISPONIBLE"); return; }
-  String carpeta=webCarpeta(servidorWeb.arg("modo"));
-  String nombre=servidorWeb.arg("archivo");
+  String almacen=servidorWeb.arg("almacen");if(almacen!="SD" && almacen!="ESP32")almacen="ESP32";
+  if(!webFSDisponible(almacen)){servidorWeb.send(503,"text/plain","ALMACEN NO DISPONIBLE");return;}
+  fs::FS& sistema=webFS(almacen);
+  String carpeta=webCarpeta(servidorWeb.arg("modo")),nombre=servidorWeb.arg("archivo");
   if(carpeta.length()==0||!webNombreValido(nombre)){servidorWeb.send(400,"text/plain","Solicitud invalida");return;}
-  String ruta=carpeta+"/"+nombre;
-  if(!SD.exists(ruta.c_str())){servidorWeb.send(404,"text/plain","Archivo no encontrado");return;}
-  File f=SD.open(ruta.c_str(),FILE_READ);
-  if(!f){servidorWeb.send(500,"text/plain","No se pudo abrir");return;}
-  servidorWeb.sendHeader("Content-Disposition","attachment; filename="+nombre);
-  servidorWeb.streamFile(f,"text/csv");
-  f.close();
+  String ruta=carpeta+"/"+nombre;if(!sistema.exists(ruta.c_str())){servidorWeb.send(404,"text/plain","Archivo no encontrado");return;}
+  File f=sistema.open(ruta.c_str(),FILE_READ);if(!f){servidorWeb.send(500,"text/plain","No se pudo abrir");return;}
+  servidorWeb.sendHeader("Content-Disposition","attachment; filename="+nombre);servidorWeb.streamFile(f,"text/csv");f.close();
 }
-
 static void webBorrarArchivo() {
-  if (!sdOK) { servidorWeb.send(503,"text/plain","MICROSD NO DISPONIBLE"); return; }
-  String carpeta=webCarpeta(servidorWeb.arg("modo"));
-  String nombre=servidorWeb.arg("archivo");
+  String almacen=servidorWeb.arg("almacen");if(almacen!="SD" && almacen!="ESP32")almacen="ESP32";
+  if(!webFSDisponible(almacen)){servidorWeb.send(503,"text/plain","ALMACEN NO DISPONIBLE");return;}
+  fs::FS& sistema=webFS(almacen);
+  String carpeta=webCarpeta(servidorWeb.arg("modo")),nombre=servidorWeb.arg("archivo");
   if(carpeta.length()==0||!webNombreValido(nombre)){servidorWeb.send(400,"text/plain","Solicitud invalida");return;}
-  String ruta=carpeta+"/"+nombre;
-  if(!SD.exists(ruta.c_str())||!SD.remove(ruta.c_str())){servidorWeb.send(404,"text/plain","No se pudo borrar");return;}
+  String ruta=carpeta+"/"+nombre;if(!sistema.exists(ruta.c_str())||!sistema.remove(ruta.c_str())){servidorWeb.send(404,"text/plain","No se pudo borrar");return;}
   servidorWeb.send(200,"text/plain","OK");
 }
-
 static void webBorrarTodos() {
-  if (!sdOK) { servidorWeb.send(503,"text/plain","MICROSD NO DISPONIBLE"); return; }
-  String carpeta=webCarpeta(servidorWeb.arg("modo"));
+  String almacen=servidorWeb.arg("almacen");if(almacen!="SD" && almacen!="ESP32")almacen="ESP32";
+  if(!webFSDisponible(almacen)){servidorWeb.send(503,"text/plain","ALMACEN NO DISPONIBLE");return;}
+  fs::FS& sistema=webFS(almacen);String carpeta=webCarpeta(servidorWeb.arg("modo"));
   if(carpeta.length()==0){servidorWeb.send(400,"text/plain","Modo invalido");return;}
-  File dir=SD.open(carpeta.c_str());
-  if(dir&&dir.isDirectory()){
-    File f=dir.openNextFile();
-    while(f){
-      String nombre=String(f.name());int p=nombre.lastIndexOf('/');if(p>=0)nombre=nombre.substring(p+1);
-      f.close();
-      if(webNombreValido(nombre))SD.remove((carpeta+"/"+nombre).c_str());
-      f=dir.openNextFile();
-    }
-    dir.close();
-  }
+  File dir=sistema.open(carpeta.c_str());
+  if(dir&&dir.isDirectory()){File f=dir.openNextFile();while(f){String nombre=String(f.name());int p=nombre.lastIndexOf('/');if(p>=0)nombre=nombre.substring(p+1);f.close();if(webNombreValido(nombre))sistema.remove((carpeta+"/"+nombre).c_str());f=dir.openNextFile();}dir.close();}
   servidorWeb.send(200,"text/plain","OK");
+}
+static void webEnviarMemoria() {
+  bool ok=memoriaRegistrosDisponible();uint32_t total=memoriaRegistrosTotal(),usado=memoriaRegistrosUsado();
+  uint32_t pct=(ok&&total)?(uint32_t)((uint64_t)usado*100ULL/total):0;
+  String j="{\"disponible\":"+String(ok?"true":"false")+",\"usado\":"+String(usado)+",\"total\":"+String(total)+",\"porcentaje\":"+String(pct)+"}";
+  servidorWeb.send(200,"application/json",j);
 }
 
 void iniciarServidorWeb() {
   servidorWeb.on("/",HTTP_GET,[](){servidorWeb.send_P(200,"text/html; charset=utf-8",paginaWeb);});
   servidorWeb.on("/api/estado",HTTP_GET,webEnviarEstado);
+  servidorWeb.on("/api/memoria",HTTP_GET,webEnviarMemoria);
   servidorWeb.on("/api/sd",HTTP_GET,[](){servidorWeb.send(200,"application/json",sdOK ? "{\"disponible\":true}" : "{\"disponible\":false}");});
   servidorWeb.on("/api/registros",HTTP_GET,webListarRegistros);
   servidorWeb.on("/descargar",HTTP_GET,webDescargar);
