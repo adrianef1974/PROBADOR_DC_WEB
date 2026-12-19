@@ -126,7 +126,6 @@ static bool copiarArchivoEntreFS(fs::FS &origenFS, fs::FS &destinoFS, const Stri
   while (in.available()) {
     size_t n = in.read(buffer, sizeof(buffer));
     if (n == 0 || out.write(buffer, n) != n) { ok = false; break; }
-    atenderServidorWeb();
   }
   out.flush();
   if (out.getWriteError() != 0) ok = false;
@@ -169,3 +168,20 @@ void sincronizarRegistrosPendientesSD() {
 bool memoriaRegistrosDisponible() { return memoriaRegistrosOK; }
 uint32_t memoriaRegistrosTotal() { return memoriaRegistrosOK ? LittleFS.totalBytes() : 0; }
 uint32_t memoriaRegistrosUsado() { return memoriaRegistrosOK ? LittleFS.usedBytes() : 0; }
+
+
+void revisarSDySincronizarRegistros() {
+  static uint32_t ultimoIntento = 0;
+  uint32_t ahora = millis();
+  if (ahora - ultimoIntento < 30000UL) return;
+  ultimoIntento = ahora;
+
+  if (!sdOK) {
+    sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
+    if (sdOK) {
+      Serial.println("MICROSD: CONEXION RECUPERADA");
+      inicializarCarpetasRegistrosSD();
+    }
+  }
+  if (sdOK) sincronizarRegistrosPendientesSD();
+}
