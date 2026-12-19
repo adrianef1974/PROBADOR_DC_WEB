@@ -68,19 +68,9 @@ static uint32_t numeroDesdeDetalle(const String& detalle) {
 static void registrarSD(const String& modo, const String& evento,
                         const String& estadoCarga, uint32_t tiempoModoSeg,
                         const String& detalle = "") {
-  if (!sdOK) return;
+  (void)estadoCarga;
   if (evento == "APERTURA_SESION" || evento == "CIERRE" ||
       evento == "BLOQUEADO" || evento == "CANCELADA") return;
-
-  String carpeta = carpetaModoSD(modo);
-  if (!carpeta.length()) return;
-  if (!SD.exists("/REGISTROS")) SD.mkdir("/REGISTROS");
-  if (!SD.exists(carpeta.c_str())) SD.mkdir(carpeta.c_str());
-
-  if (archivoEnsayoSD.length() == 0 || modoArchivoSD != modo) {
-    archivoEnsayoSD = carpeta + "/ENSAYO_" + String(millis()) + ".csv";
-    modoArchivoSD = modo;
-  }
 
   if (evento == "INICIO_PRUEBA") {
     filaSD = {};
@@ -127,49 +117,36 @@ static void registrarSD(const String& modo, const String& evento,
 
   if (evento != "FIN_PRUEBA") return;
 
-  File archivo = SD.open(archivoEnsayoSD.c_str(), FILE_APPEND);
-  if (!archivo) {
-    Serial.println("MICROSD: ERROR ABRIENDO ARCHIVO");
-    sdOK = false;
-    archivoEnsayoSD = "";
-    modoArchivoSD = "";
-    filaSD.activo = false;
-    return;
+  String encabezado;
+  String fila;
+  fila.reserve(180);
+  if (modo == "AUTOMATICO") {
+    encabezado = "numero,modo,tipo,tension,corriente,medicion1,medicion2,medicion3,resultado";
+  } else if (modo == "MANUAL") {
+    encabezado = "numero,modo,tipo,tension,corriente,resultado";
+  } else {
+    encabezado = "numero,modo,tipo,tension,corriente,temperatura,tiempo_prueba";
   }
 
-  if (archivo.size() == 0) {
-    if (modo == "AUTOMATICO")
-      archivo.println("numero,modo,tipo,tension,corriente,medicion1,medicion2,medicion3,resultado");
-    else if (modo == "MANUAL")
-      archivo.println("numero,modo,tipo,tension,corriente,resultado");
-    else
-      archivo.println("numero,modo,tipo,tension,corriente,temperatura,tiempo_prueba");
-  }
-
-  archivo.print(filaSD.numero); archivo.print(',');
-  archivo.print(modo); archivo.print(',');
-  archivo.print(tipoMedicion); archivo.print(',');
-  if (isfinite(filaSD.tension)) archivo.print(filaSD.tension, 3);
-  archivo.print(',');
-  if (isfinite(filaSD.corriente)) archivo.print(filaSD.corriente, 4);
+  fila += String(filaSD.numero) + "," + modo + "," + tipoMedicion + ",";
+  if (isfinite(filaSD.tension)) fila += String(filaSD.tension, 3);
+  fila += ",";
+  if (isfinite(filaSD.corriente)) fila += String(filaSD.corriente, 4);
 
   if (modo == "AUTOMATICO") {
-    for (byte i=0; i<3; i++) {
-      archivo.print(',');
-      archivo.print(filaSD.mediciones[i]);
-    }
-    archivo.print(',');
-    archivo.println(limpiarCampoCSV(filaSD.resultado));
+    for (byte i = 0; i < 3; i++) fila += "," + filaSD.mediciones[i];
+    fila += "," + limpiarCampoCSV(filaSD.resultado);
   } else if (modo == "MANUAL") {
-    archivo.print(',');
-    archivo.println(limpiarCampoCSV(filaSD.resultado));
+    fila += "," + limpiarCampoCSV(filaSD.resultado);
   } else {
-    archivo.print(',');
-    if (isfinite(filaSD.temperatura)) archivo.print(filaSD.temperatura, 2);
-    archivo.print(',');
-    archivo.println(filaSD.tiempoPrueba);
+    fila += ",";
+    if (isfinite(filaSD.temperatura)) fila += String(filaSD.temperatura, 2);
+    fila += "," + String(filaSD.tiempoPrueba);
   }
-  archivo.close();
+
+  if (!guardarRegistroDoble(modo, encabezado, fila)) {
+    Serial.println("REGISTRO: ERROR EN MEMORIA INTERNA ESP32");
+  }
   filaSD.activo = false;
 }
 
