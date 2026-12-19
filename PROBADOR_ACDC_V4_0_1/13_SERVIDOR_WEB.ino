@@ -53,7 +53,7 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
  <p class="muted" id="actualizacion">Esperando mediciones...</p>
 </section>
 <section id="registros" class="hidden">
- <div class="panel"><b>REGISTROS DE ENSAYOS</b><p class="muted">Cada ensayo se guarda en un CSV independiente.</p>
+ <div class="panel"><b>REGISTROS DE ENSAYOS</b><p class="muted">Cada ensayo finalizado agrega una fila al CSV de su modo.</p>
   <div class="actions" style="margin:10px 0"><button id="almESP32" class="sel" onclick="seleccionarAlmacen('ESP32')">MEMORIA ESP32</button><button id="almSD" onclick="seleccionarAlmacen('SD')">MICRO SD</button></div>
   <div id="estadoAlmacen" class="muted"></div>
   <div id="carpetas">
