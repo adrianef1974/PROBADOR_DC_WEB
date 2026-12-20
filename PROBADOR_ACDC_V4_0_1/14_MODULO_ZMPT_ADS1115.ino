@@ -30,11 +30,13 @@ static const uint16_t ACS_MUESTRAS_DEF = 430;
 static const float ACS_SENS_DC_DEF = 0.068f; // V/A experimental, OUT del sensor.
 static const float ACS_SENS_AC_DEF = 0.064f; // V/A provisional.
 static const float ZMPT_MIN_EXPERIMENTAL = 2.6f;
-static const float ZMPT_MAX_EXPERIMENTAL = 12.4f;
+static const float ZMPT_MAX_EXPERIMENTAL = 57.1f; // Ultimo punto calibrado; 60 V es limite absoluto, no punto medido.
 
 struct PuntoZmpt { float voltios; float factor; };
 static const PuntoZmpt tablaZmpt[] = {
-  {2.6f,63.0f},{5.2f,75.0f},{6.4f,73.0f},{12.4f,79.0f}
+  {2.6f,63.0f}, {5.2f,75.0f}, {6.4f,73.0f}, {12.4f,79.0f},
+  {18.9f,80.0f}, {25.4f,81.0f}, {29.8f,81.0f},
+  {36.0f,81.0f}, {48.4f,82.0f}, {57.1f,82.0f}
 };
 
 static float acsCeroAdc_V = 0.0f;
@@ -285,7 +287,7 @@ float leerCorrienteACS_A() {
 static float factorBaseZMPT(float v) {
   const int n=sizeof(tablaZmpt)/sizeof(tablaZmpt[0]);
   // Para la iteracion inicial se saturan extremos; la lectura final
-  // sigue bloqueada si el resultado real queda fuera de 2.6..12.4 V.
+  // sigue bloqueada si el resultado real queda fuera de 2.6..57.1 V.
   if (v<=tablaZmpt[0].voltios) return tablaZmpt[0].factor;
   if (v>=tablaZmpt[n-1].voltios) return tablaZmpt[n-1].factor;
   for (int i=0;i<n-1;i++) {
@@ -322,7 +324,7 @@ static float leerTensionAC() {
   return tension;
 }
 
-// El único ZMPT está validado experimentalmente de 2.6 a 12.4 VCA.
+// El único ZMPT tiene puntos experimentales de 2.6 a 57.1 VCA; 60 VCA sigue siendo el límite absoluto del ensayo.
 // No se permite extrapolar ni cambiar de canal/rango con R4.
 static bool seleccionarRangoAC(float esperadoMin, float esperadoMax) {
   (void)esperadoMin;
