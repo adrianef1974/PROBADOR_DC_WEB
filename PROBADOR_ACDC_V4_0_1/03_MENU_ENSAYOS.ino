@@ -726,10 +726,11 @@ static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
     float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
     float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
     // La corriente es una proteccion independiente, no un criterio de aprobacion.
-    if (isfinite(a) && a > LIMITE_CORRIENTE_ENSAYO_A) {
+    if (!isfinite(a) || a > c.corrienteMax || a > LIMITE_CORRIENTE_ENSAYO_A) {
       activarRelesCarga(false);
       registrarSD("AUTOMATICO","CANCELADA","OFF",prueba,
-                  String("PRUEBA ")+numeroPrueba+";SOBRECORRIENTE");
+                  String("PRUEBA ")+numeroPrueba+
+                  (isfinite(a) ? ";SOBRECORRIENTE" : ";FALLO ACS712"));
       modoActualWeb = "SIN ENSAYO";
       return false;
     }
