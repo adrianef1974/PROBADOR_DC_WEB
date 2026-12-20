@@ -1,5 +1,5 @@
 /*
-  PROBADOR AC/DC V4.0.1 - MODULO 13
+  PROBADOR AC/DC V4.0.3 - MODULO 13
   SERVIDOR WEB LIVIANO - DOS PAGINAS
   1) MONITOR: tipo, modo, tension, corriente y temperatura.
   2) REGISTROS: carpetas por modo, descarga y borrado.
@@ -16,7 +16,7 @@ extern String modoActualWeb;
 static const char paginaWeb[] PROGMEM = R"rawliteral(
 <!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101820"><title>PROBADOR AC/DC V4.0.1</title>
+<meta name="theme-color" content="#101820"><title>PROBADOR AC/DC V4.0.3</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101820;color:#e7edf2;font:15px Arial,sans-serif}
 header{padding:17px;text-align:center;background:#172633;color:#56d7e8;font-weight:bold;font-size:21px}
@@ -34,7 +34,7 @@ small,.muted{color:#9db0bc}.value{font-size:clamp(25px,6vw,39px);font-weight:bol
 #lista{margin-top:12px}.actions{display:flex;gap:7px;flex-wrap:wrap}.empty{padding:18px;text-align:center;color:#9db0bc}
 @media(max-width:430px){nav button{flex:1;padding:10px 6px}.grid{gap:7px}.panel{padding:11px}.metric{padding:11px}}
 </style></head><body>
-<header>PROBADOR AC/DC V4.0.1</header>
+<header>PROBADOR AC/DC V4.0.3</header>
 <nav><button id="btnMonitor" class="sel" onclick="pagina('monitor')">MONITOR</button><button id="btnRegistros" onclick="pagina('registros')">REGISTROS</button></nav>
 <main>
 <section id="monitor">
