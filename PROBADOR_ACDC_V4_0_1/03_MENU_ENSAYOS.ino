@@ -11,6 +11,7 @@ static const char* const nombresModo[] = {"AUTOMATICO","MANUAL","CICLICO","DIREC
 static const float LIMITE_TENSION_AC = 60.0f; // Nuevo maximo permitido para ensayos AC (60 VCA).
 static const float LIMITE_TENSION_DC = 26.0f;
 static const float LIMITE_CORRIENTE_ENSAYO_A = 2.0f; // Limite inicial conservador; no representa el maximo del ACS712.
+static const float LIMITE_CORRIENTE_CONFIG_A = 10.0f; // Maximo seleccionable en configuracion; la proteccion absoluta sigue en 2 A.
 
 static ConfigModoEnsayo cfgEnsayo[4];
 static Preferences prefsEnsayo;
@@ -431,13 +432,13 @@ static bool validarConfigModo(byte modo, String& motivo) {
   }
   if (modo == 0) {
     if (!isfinite(c.corrienteMax) || c.corrienteMax <= 0.0f ||
-        c.corrienteMax > LIMITE_CORRIENTE_ENSAYO_A) {
+        c.corrienteMax > LIMITE_CORRIENTE_CONFIG_A) {
       motivo = "CORRIENTE MAXIMA INVALIDA"; return false;
     }
   } else {
     if (!isfinite(c.corrienteMin) || !isfinite(c.corrienteMax) ||
         c.corrienteMin < 0 || c.corrienteMax <= c.corrienteMin ||
-        c.corrienteMax > LIMITE_CORRIENTE_ENSAYO_A) {
+        c.corrienteMax > LIMITE_CORRIENTE_CONFIG_A) {
       motivo = "RANGO CORRIENTE INVALIDO"; return false;
     }
   }
@@ -488,14 +489,14 @@ static void configurarModo(byte modo) {
     if(modo==0){
       if(n==0)cfgEnsayo[modo].tensionNominal=editarDecimal("TENSION NOMINAL",cfgEnsayo[modo].tensionNominal,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
-      else if(n==2)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==2)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
       else if(n==3)guardar=true; else if(n==4)volver=true;
     } else if(modo==1){
       if(n==0)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
       else if(n==2)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
-      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
-      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
+      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
       else if(n==5)guardar=true; else if(n==6)volver=true;
     } else if(modo==2){
       if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
@@ -503,8 +504,8 @@ static void configurarModo(byte modo) {
       else if(n==2)cfgEnsayo[modo].tiempoOff=editarTiempo("TIEMPO OFF",cfgEnsayo[modo].tiempoOff);
       else if(n==3)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==4)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
-      else if(n==5)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
-      else if(n==6)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==5)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
+      else if(n==6)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
       else if(n==7)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
       else if(n==8)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
       else if(n==9)guardar=true; else if(n==10)volver=true;
@@ -512,8 +513,8 @@ static void configurarModo(byte modo) {
       if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
       else if(n==1)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==2)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
-      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
-      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
+      else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
+      else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_CONFIG_A,"A");
       else if(n==5)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
       else if(n==6)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
       else if(n==7)guardar=true; else if(n==8)volver=true;
