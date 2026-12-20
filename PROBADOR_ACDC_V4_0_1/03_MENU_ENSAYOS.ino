@@ -10,8 +10,8 @@
 static const char* const nombresModo[] = {"AUTOMATICO","MANUAL","CICLICO","DIRECTO"};
 static const float LIMITE_TENSION_AC = 60.0f; // Nuevo maximo permitido para ensayos AC (60 VCA).
 static const float LIMITE_TENSION_DC = 26.0f;
-static const float LIMITE_CORRIENTE_ENSAYO_A = 10.0f; // Limite inicial conservador; no representa el maximo del ACS712.
-static const float LIMITE_CORRIENTE_CONFIG_A = 10.0f; // Maximo seleccionable en configuracion; la proteccion absoluta sigue en 2 A.
+static const float LIMITE_CORRIENTE_ENSAYO_A = 10.0f; // Proteccion absoluta de corriente del firmware.
+static const float LIMITE_CORRIENTE_CONFIG_A = 10.0f; // Maximo seleccionable en configuracion.
 
 static ConfigModoEnsayo cfgEnsayo[4];
 static Preferences prefsEnsayo;
