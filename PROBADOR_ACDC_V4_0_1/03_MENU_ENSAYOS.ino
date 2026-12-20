@@ -98,12 +98,8 @@ static void registrarSD(const String& modo, const String& evento,
   }
   if (!filaSD.activo) return;
 
-  float v = leerTensionActualV();
-  float a = leerCorrienteACS_A();
-  float t = leerTemperaturaC();
-  if (isfinite(v)) filaSD.tension = v;
-  if (isfinite(a)) filaSD.corriente = a;
-  if (isfinite(t)) filaSD.temperatura = t;
+  // No volver a leer sensores desde el registrador: las lecturas se
+  // actualizan en el ciclo de ensayo y se reutilizan para el CSV.
   filaSD.tiempoPrueba = tiempoModoSeg;
 
   if (modo == "AUTOMATICO" && evento == "MEDICION") {
@@ -662,6 +658,11 @@ static bool comprobarProtecciones(byte modo, bool cargaActiva, float &v, float &
   if (v > limiteTensionActual()) { motivo = "SOBRETENSION"; return false; }
   if (!isfinite(a)) { motivo = "ACS SIN CALIBRAR"; return false; }
   if (a > LIMITE_CORRIENTE_ENSAYO_A) { motivo = "SOBRECORRIENTE"; return false; }
+  if (filaSD.activo) {
+    if (isfinite(v)) filaSD.tension = v;
+    if (isfinite(a)) filaSD.corriente = a;
+    if (isfinite(t)) filaSD.temperatura = t;
+  }
   if (modo != 0 && (modo == 1 || cargaActiva) && (a < cfgEnsayo[modo].corrienteMin || a > cfgEnsayo[modo].corrienteMax)) {
     motivo = "CORRIENTE FUERA RANGO"; return false;
   }
@@ -720,9 +721,15 @@ static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
     float a=leerCorrienteACS_A();
     float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
     float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
+    // AUTOMATICO decide por tension nominal y tolerancia.
+    // La corriente conserva su proteccion absoluta, pero no altera la mayoria.
     bool aprobado=isfinite(v)&&isfinite(a)&&v>=vmin&&v<=vmax&&
-                  v<=limiteTensionActual()&&a<=c.corrienteMax;
+                  v<=limiteTensionActual()&&a<=LIMITE_CORRIENTE_ENSAYO_A;
     if (aprobado) aprobados++;
+    if (filaSD.activo) {
+      if (isfinite(v)) filaSD.tension = v;
+      if (isfinite(a)) filaSD.corriente = a;
+    }
     activarRelesCarga(false);
     registrarSD("AUTOMATICO","MEDICION","OFF",prueba,
                 String("PRUEBA ")+numeroPrueba+";MEDICION "+prueba+
