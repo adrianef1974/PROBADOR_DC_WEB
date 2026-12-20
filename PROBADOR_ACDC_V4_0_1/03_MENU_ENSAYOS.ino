@@ -1,5 +1,5 @@
 /*
-  PROBADOR AC/DC V4.0.1 - MODULO 03
+  PROBADOR AC/DC V4.0.3 - MODULO 03
   Configuracion de AUTOMATICO, MANUAL, CICLICO y DIRECTO.
   Integra limites absolutos AC/DC, tolerancias, INA219 solo para tension DC, ACS712 para corriente AC/DC
   y registro CSV. R1/R2 operan mediante secuencia de relés configurada.
@@ -689,6 +689,10 @@ static void mostrarLecturasEnsayo(float v, float a, float t, byte modo,
 
 static void finalizarEnsayo(byte modo, const String &resultado, uint32_t inicio,
                              uint32_t numeroPrueba) {
+  if (modo >= 2 && filaSD.activo) {
+    float tFinal = leerTemperaturaC();
+    if (isfinite(tFinal)) filaSD.temperatura = tFinal;
+  }
   activarRelesCarga(false);
   registrarSD(String(nombresModo[modo]), "FIN_PRUEBA", "OFF",
               (millis() - inicio) / 1000UL,
@@ -721,10 +725,17 @@ static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
     float a=leerCorrienteACS_A();
     float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
     float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
-    // AUTOMATICO decide por tension nominal y tolerancia.
-    // La corriente conserva su proteccion absoluta, pero no altera la mayoria.
-    bool aprobado=isfinite(v)&&isfinite(a)&&v>=vmin&&v<=vmax&&
-                  v<=limiteTensionActual()&&a<=LIMITE_CORRIENTE_ENSAYO_A;
+    // La corriente es una proteccion independiente, no un criterio de aprobacion.
+    if (isfinite(a) && a > LIMITE_CORRIENTE_ENSAYO_A) {
+      activarRelesCarga(false);
+      registrarSD("AUTOMATICO","CANCELADA","OFF",prueba,
+                  String("PRUEBA ")+numeroPrueba+";SOBRECORRIENTE");
+      modoActualWeb = "SIN ENSAYO";
+      return false;
+    }
+    // AUTOMATICO decide exclusivamente por tension nominal y tolerancia.
+    bool aprobado=isfinite(v)&&v>=vmin&&v<=vmax&&
+                  v<=limiteTensionActual();
     if (aprobado) aprobados++;
     if (filaSD.activo) {
       if (isfinite(v)) filaSD.tension = v;
@@ -852,6 +863,10 @@ static bool ejecutarEnsayoContinuo(byte modo, uint32_t numeroPrueba) {
 
     if (c.intervaloRegistro>0 && ahora-ultimoRegistro>=c.intervaloRegistro*1000UL) {
       ultimoRegistro=ahora;
+      if (modo >= 2 && filaSD.activo) {
+        float tRegistro = leerTemperaturaC();
+        if (isfinite(tRegistro)) filaSD.temperatura = tRegistro;
+      }
       registrarSD(String(nombresModo[modo]),"MUESTRA",
                   cargaActiva?"ON":"OFF",transcurrido/1000UL,
                   String("PRUEBA ")+numeroPrueba+";REGISTRO PERIODICO");
