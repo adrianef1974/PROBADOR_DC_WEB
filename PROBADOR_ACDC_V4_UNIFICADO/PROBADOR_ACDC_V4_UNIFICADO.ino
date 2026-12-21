@@ -559,7 +559,7 @@ static void valoresIniciales(byte modo) {
   c.tensionMin = 10.0f;
   c.tensionMax = (tipoMedicion == "AC") ? LIMITE_TENSION_AC : LIMITE_TENSION_DC;
   c.corrienteMin = 0.0f;
-  c.corrienteMax = 2.0f;
+  c.corrienteMax = LIMITE_CORRIENTE_ENSAYO_A;
   c.tiempoTotal = 8UL * 3600UL;
   c.tiempoOn = 300;
   c.tiempoOff = 120;
@@ -1076,8 +1076,8 @@ static bool ejecutarEnsayoAutomatico(uint32_t numeroPrueba) {
     float a=leerCorrienteACS_A();
     float vmin=c.tensionNominal*(1.0f-c.toleranciaPct/100.0f);
     float vmax=c.tensionNominal*(1.0f+c.toleranciaPct/100.0f);
-    bool aprobado=isfinite(v)&&isfinite(a)&&v>=vmin&&v<=vmax&&
-                  v<=limiteTensionActual()&&a<=c.corrienteMax;
+    bool aprobado=isfinite(v)&&v>=vmin&&v<=vmax&&
+                  v<=limiteTensionActual();
     if (aprobado) aprobados++;
     activarRelesCarga(false);
     registrarSD("AUTOMATICO","MEDICION","OFF",prueba,
@@ -2435,11 +2435,13 @@ static const uint16_t ACS_MUESTRAS_DEF = 430;
 static const float ACS_SENS_DC_DEF = 0.068f; // V/A experimental, OUT del sensor.
 static const float ACS_SENS_AC_DEF = 0.064f; // V/A provisional.
 static const float ZMPT_MIN_EXPERIMENTAL = 2.6f;
-static const float ZMPT_MAX_EXPERIMENTAL = 12.4f;
+static const float ZMPT_MAX_EXPERIMENTAL = 57.1f;
 
 struct PuntoZmpt { float voltios; float factor; };
 static const PuntoZmpt tablaZmpt[] = {
-  {2.6f,63.0f},{5.2f,75.0f},{6.4f,73.0f},{12.4f,79.0f}
+  {2.6f,63.0f},{5.2f,75.0f},{6.4f,73.0f},{12.4f,79.0f},
+  {18.9f,80.0f},{25.4f,81.0f},{29.8f,81.0f},{36.0f,81.0f},
+  {48.4f,82.0f},{57.1f,82.0f}
 };
 
 static float acsCeroAdc_V = 0.0f;
@@ -2689,8 +2691,8 @@ float leerCorrienteACS_A() {
 
 static float factorBaseZMPT(float v) {
   const int n=sizeof(tablaZmpt)/sizeof(tablaZmpt[0]);
-  // Para la iteracion inicial se saturan extremos; la lectura final
-  // sigue bloqueada si el resultado real queda fuera de 2.6..12.4 V.
+  // Interpolacion lineal entre los puntos medidos; sobre 57.1 VCA
+  // se conserva el factor del ultimo punto hasta el limite de 60 VCA.
   if (v<=tablaZmpt[0].voltios) return tablaZmpt[0].factor;
   if (v>=tablaZmpt[n-1].voltios) return tablaZmpt[n-1].factor;
   for (int i=0;i<n-1;i++) {
@@ -2723,17 +2725,17 @@ static float leerTensionAC() {
   }
   zmptFactorActual=factor*zmptAjusteFactor;
   zmptTensionActual_V=tension;
-  if (tension<ZMPT_MIN_EXPERIMENTAL || tension>ZMPT_MAX_EXPERIMENTAL) return NAN;
+  if (tension<ZMPT_MIN_EXPERIMENTAL || tension>LIMITE_TENSION_AC) return NAN;
   return tension;
 }
 
-// El único ZMPT está validado experimentalmente de 2.6 a 12.4 VCA.
-// No se permite extrapolar ni cambiar de canal/rango con R4.
+// El único ZMPT tiene calibración experimental registrada entre 2.6 y 57.1 VCA.
+// Entre 57.1 y 60 VCA se conserva el factor del último punto medido.
 static bool seleccionarRangoAC(float esperadoMin, float esperadoMax) {
   (void)esperadoMin;
   return isfinite(esperadoMax) && esperadoMax>0 &&
          esperadoMin>=ZMPT_MIN_EXPERIMENTAL &&
-         esperadoMax<=ZMPT_MAX_EXPERIMENTAL &&
+         esperadoMax<=LIMITE_TENSION_AC &&
          esperadoMax>esperadoMin && ads1115OK;
 }
 
