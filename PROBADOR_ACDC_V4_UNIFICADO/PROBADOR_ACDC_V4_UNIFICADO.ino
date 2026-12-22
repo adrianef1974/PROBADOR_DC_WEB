@@ -1771,6 +1771,53 @@ void menuConfiguracion() {
   CALIBRACION INDEPENDIENTE DE TENSION Y CORRIENTE AC/DC.
   La opcion TEMPERATURA muestra la lectura habilitada (LM35 A2 y/o DS18B20 GPIO27).
 */
+// Calibracion guiada: se mide una referencia estable y el operador ingresa
+// el valor verdadero indicado por un instrumento externo.
+static void calibrarTensionDCReferencia() {
+  if (!ina219OK) { mensaje("INA219","NO DISPONIBLE"); return; }
+  float raw=ina219.getBusVoltage_V();
+  if (!isfinite(raw) || raw<0.2f) { mensaje("TENSION DC","REFERENCIA INVALIDA"); return; }
+  escribirLinea(0,"DC MEDIDA:");
+  escribirLinea(1,String(raw*tensionDCFactor+tensionDCOffset,2)+" V");
+  float real=editarDecimal("VALOR REAL DC",raw*tensionDCFactor+tensionDCOffset,0.01f,26.0f,"V");
+  if (real<=0.0f) { mensaje("CALIBRACION","VALOR INVALIDO"); return; }
+  tensionDCFactor=(real-tensionDCOffset)/raw;
+  if (!isfinite(tensionDCFactor) || tensionDCFactor<0.5f || tensionDCFactor>1.5f) {
+    mensaje("CALIBRACION","FACTOR FUERA RANGO"); return;
+  }
+  guardarConfigAnalogica(); mensaje("TENSION DC","CALIBRACION GUARDADA");
+}
+
+static void calibrarTensionACReferencia() {
+  float medida=leerTensionAC();
+  if (!isfinite(medida) || medida<0.5f) { mensaje("TENSION AC","LECTURA INVALIDA"); return; }
+  escribirLinea(0,"AC MEDIDA:");
+  escribirLinea(1,String(medida,2)+" V");
+  float real=editarDecimal("VALOR REAL AC",medida,0.01f,60.0f,"V");
+  if (real<2.6f || real>60.0f) { mensaje("AC","RANGO 2.6-60V"); return; }
+  float nuevo=zmptAjusteFactor*(real/medida);
+  if (!isfinite(nuevo) || nuevo<0.1f || nuevo>10.0f) { mensaje("CALIBRACION","FACTOR FUERA RANGO"); return; }
+  zmptAjusteFactor=nuevo;
+  guardarConfigAnalogica(); mensaje("TENSION AC","CALIBRACION GUARDADA");
+}
+
+static void calibrarCorrienteReferencia(bool esAC) {
+  if (!ads1115OK || !acsCeroValido || !acsDivisorValidado) {
+    mensaje("ACS712","CALIBRAR CERO/DIVISOR"); return;
+  }
+  String tipo=esAC ? "AC" : "DC";
+  float medida=leerCorrienteACS_A();
+  if (!isfinite(medida) || medida<0.005f) { mensaje("CORRIENTE","LECTURA INVALIDA"); return; }
+  escribirLinea(0,String("CORRIENTE ")+tipo);
+  escribirLinea(1,String("MEDIDA: ")+String(medida,3)+" A");
+  float real=editarDecimal(esAC?"VALOR REAL AC":"VALOR REAL DC",medida,0.001f,10.0f,"A");
+  if (real<=0.0f || real>10.0f) { mensaje("CORRIENTE","VALOR INVALIDO"); return; }
+  if (esAC) acsSensAC_VA=acsSensAC_VA*(medida/real);
+  else acsSensDC_VA=acsSensDC_VA*(medida/real);
+  guardarConfigAnalogica();
+  mensaje(esAC?"CORRIENTE AC":"CORRIENTE DC","CALIBRACION GUARDADA");
+}
+
 void menuCalibracion() {
   const char* const op[] = {
     "TENSION DC", "TENSION AC", "CORRIENTE DC",
@@ -1779,28 +1826,11 @@ void menuCalibracion() {
   while (true) {
     int n=menuLista("CALIBRACION",op,7);
     if(n==6) return;
-    if(n==0) {
-      tensionDCFactor=editarDecimal("FACTOR TENSION DC",tensionDCFactor,0.001f,1.5f,"x");
-      tensionDCOffset=editarDecimal("OFFSET TENSION DC",fabsf(tensionDCOffset),0.01f,5.0f,"V");
-      // La correccion de offset puede ser positiva o negativa: se selecciona signo aparte.
-      const char* const signo[]={"OFFSET POSITIVO","OFFSET NEGATIVO"};
-      int s=menuLista("SIGNO OFFSET",signo,2);
-      if(s==1) tensionDCOffset=-tensionDCOffset;
-      guardarConfigAnalogica();
-      mensaje("TENSION DC","CALIBRACION GUARDADA");
-    } else if(n==1) {
-      zmptAjusteFactor=editarDecimal("AJUSTE ZMPT",zmptAjusteFactor,0.001f,10.0f,"x");
-      guardarConfigAnalogica();
-      mensaje("TENSION AC","CALIBRACION GUARDADA");
-    } else if(n==2) {
-      acsSensDC_VA=editarDecimal("SENS ACS DC",acsSensDC_VA,0.001f,1.0f,"V/A");
-      guardarConfigAnalogica();
-      mensaje("CORRIENTE DC","FACTOR GUARDADO");
-    } else if(n==3) {
-      acsSensAC_VA=editarDecimal("SENS ACS AC",acsSensAC_VA,0.001f,1.0f,"V/A");
-      guardarConfigAnalogica();
-      mensaje("CORRIENTE AC","FACTOR GUARDADO");
-    } else if(n==4) {
+    if(n==0) calibrarTensionDCReferencia();
+    else if(n==1) calibrarTensionACReferencia();
+    else if(n==2) calibrarCorrienteReferencia(false);
+    else if(n==3) calibrarCorrienteReferencia(true);
+    else if(n==4) {
       mensaje("ACS712 SIN CORRIENTE","ESPERE CALIBRACION");
       if(calibrarCeroACS()) mensaje("CERO ACS712","GUARDADO");
       else mensaje("CERO ACS712","ERROR ADS1115");
