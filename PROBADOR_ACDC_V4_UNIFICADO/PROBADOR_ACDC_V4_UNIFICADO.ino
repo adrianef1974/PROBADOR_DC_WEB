@@ -1806,7 +1806,10 @@ static void calibrarCorrienteReferencia(bool esAC) {
     mensaje("ACS712","CALIBRAR CERO/DIVISOR"); return;
   }
   String tipo=esAC ? "AC" : "DC";
+  String tipoPrevio=tipoMedicion;
+  tipoMedicion=tipo; // Fuerza la formula RMS AC o delta DC correspondiente durante la calibracion.
   float medida=leerCorrienteACS_A();
+  tipoMedicion=tipoPrevio;
   if (!isfinite(medida) || medida<0.005f) { mensaje("CORRIENTE","LECTURA INVALIDA"); return; }
   escribirLinea(0,String("CORRIENTE ")+tipo);
   escribirLinea(1,String("MEDIDA: ")+String(medida,3)+" A");
