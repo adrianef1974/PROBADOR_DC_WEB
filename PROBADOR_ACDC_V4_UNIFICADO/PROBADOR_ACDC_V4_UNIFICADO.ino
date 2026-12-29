@@ -1,5 +1,5 @@
 /*
-  PROBADOR AC/DC V4 UNIFICADO
+  PROBADOR AC/DC V5 UNIFICADO
   ESP32 DevKit V1 / LCD 20x4 I2C / joystick
   Firmware integrado. R1/R2 se controlan desde los modos de ensayo y menu GPIO.
 */
@@ -7,6 +7,7 @@
 #include <SPI.h>
 #include <SD.h>
 #include <WiFi.h>
+#include <Update.h>
 #include <LiquidCrystal_I2C.h>
 #include <Adafruit_INA219.h>
 
@@ -167,7 +168,7 @@ void setup() {
   sdOK = SD.begin(PIN_SD_CS, SPI, 4000000);
   inicializarCarpetasRegistrosSD();
 
-  mensaje("PROBADOR AC/DC", "VERSION 4.0.2");
+  mensaje("PROBADOR AC/DC", "VERSION 5 OTA WIFI");
   bool wifiConectado = wifiConectarGuardadas();
   if (!wifiConectado) wifiLevantarAP(); // AP local de respaldo si no conecta a una red guardada.
   iniciarServidorWeb();
@@ -2229,7 +2230,88 @@ void menuInfo() {
 #include <WebServer.h>
 
 static WebServer servidorWeb(80);
+
 static bool servidorWebIniciado = false;
+static bool otaActualizacionEnCurso = false;
+static bool otaActualizacionCorrecta = false;
+static String otaMensajeError = "";
+
+static const char paginaActualizar[] PROGMEM = R"rawliteral(
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Actualizar PROBADOR AC/DC V5</title>
+<style>body{font:16px Arial;background:#101820;color:#e7edf2;margin:0;padding:20px}
+main{max-width:520px;margin:25px auto;background:#172633;padding:20px;border-radius:10px}
+input,button{width:100%;padding:12px;margin:10px 0;box-sizing:border-box}
+button{background:#087f8c;color:white;border:0;border-radius:6px;font-weight:bold}
+small{color:#b8c7d0}</style></head><body><main>
+<h2>ACTUALIZAR FIRMWARE V5</h2>
+<p>Seleccioná el archivo .bin compilado para ESP32.</p>
+<form method="POST" action="/update" enctype="multipart/form-data">
+<input type="file" name="firmware" accept=".bin" required>
+<button type="submit">INSTALAR ACTUALIZACION</button></form>
+<small>No desconectes la alimentación durante la actualización. El equipo se reiniciará al terminar.
+Si falla, el firmware actual debería permanecer disponible. No actualices durante un ensayo.</small>
+<p><a href="/" style="color:#56d7e8">Volver al monitor</a></p></main></body></html>
+)rawliteral";
+
+static void webPaginaActualizar() {
+  servidorWeb.send_P(200, "text/html; charset=utf-8", paginaActualizar);
+}
+
+static void webActualizarFirmware() {
+  HTTPUpload& upload = servidorWeb.upload();
+  if (upload.status == UPLOAD_FILE_START) {
+    otaActualizacionEnCurso = true;
+    otaActualizacionCorrecta = false;
+    otaMensajeError = "";
+    if (modoActualWeb != "SIN ENSAYO") {
+      otaMensajeError = "ACTUALIZACION BLOQUEADA: HAY UN ENSAYO ACTIVO";
+      otaActualizacionEnCurso = false;
+      return;
+    }
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+      otaMensajeError = "NO HAY ESPACIO OTA O ERROR AL INICIAR";
+      otaActualizacionEnCurso = false;
+      Update.printError(Serial);
+    }
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    if (otaActualizacionEnCurso) {
+      size_t escritos = Update.write(upload.buf, upload.currentSize);
+      if (escritos != upload.currentSize) {
+        otaMensajeError = "ERROR ESCRIBIENDO FIRMWARE";
+        otaActualizacionEnCurso = false;
+        Update.printError(Serial);
+      }
+    }
+  } else if (upload.status == UPLOAD_FILE_END) {
+    if (otaActualizacionEnCurso) {
+      if (Update.end(true)) {
+        otaActualizacionCorrecta = true;
+      } else {
+        otaMensajeError = "ERROR AL FINALIZAR OTA";
+        Update.printError(Serial);
+      }
+    }
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    otaActualizacionEnCurso = false;
+    otaMensajeError = "ACTUALIZACION CANCELADA";
+  }
+}
+
+static void webResultadoActualizacion() {
+  if (otaActualizacionCorrecta) {
+    servidorWeb.send(200, "text/html; charset=utf-8",
+      "<html><meta charset='utf-8'><body><h2>Actualizacion correcta</h2><p>El ESP32 se reiniciara.</p></body></html>");
+    delay(1200);
+    ESP.restart();
+  } else {
+    String msg = otaMensajeError.length() ? otaMensajeError : "No se pudo actualizar.";
+    servidorWeb.send(500, "text/plain; charset=utf-8", msg);
+  }
+}
+
 
 extern String modoActualWeb;
 
@@ -2411,6 +2493,8 @@ static void webBorrarTodos() {
 
 void iniciarServidorWeb() {
   servidorWeb.on("/",HTTP_GET,[](){servidorWeb.send_P(200,"text/html; charset=utf-8",paginaWeb);});
+  servidorWeb.on("/actualizar", HTTP_GET, webPaginaActualizar);
+  servidorWeb.on("/update", HTTP_POST, webResultadoActualizacion, webActualizarFirmware);
   servidorWeb.on("/api/estado",HTTP_GET,webEnviarEstado);
   servidorWeb.on("/api/sd",HTTP_GET,[](){servidorWeb.send(200,"application/json",sdOK ? "{\"disponible\":true}" : "{\"disponible\":false}");});
   servidorWeb.on("/api/registros",HTTP_GET,webListarRegistros);
