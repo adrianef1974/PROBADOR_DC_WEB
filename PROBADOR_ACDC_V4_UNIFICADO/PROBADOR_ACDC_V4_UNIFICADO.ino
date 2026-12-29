@@ -830,29 +830,32 @@ static void configurarModo(byte modo) {
   cargarConfigModo(modo);
   ConfigModoEnsayo respaldo = cfgEnsayo[modo];
   while (true) {
-    const char* const autoOp[]={"TENSION NOMINAL","TOLERANCIA (%)","CORRIENTE MAXIMA","GUARDAR","VOLVER"};
-    const char* const manualOp[]={"TENSION MINIMA","TENSION MAXIMA","TOLERANCIA (%)","CORRIENTE MINIMA","CORRIENTE MAXIMA","GUARDAR","VOLVER"};
-    const char* const ciclicoOp[]={"TIEMPO TOTAL","TIEMPO ON","TIEMPO OFF","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","GUARDAR","VOLVER"};
-    const char* const directoOp[]={"TIEMPO TOTAL","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","GUARDAR","VOLVER"};
+    const char* const autoOp[]={"TENSION NOMINAL","TOLERANCIA (%)","CORRIENTE MAXIMA","AJUSTE CERO DC","AJUSTE CERO AC","GUARDAR","VOLVER"};
+    const char* const manualOp[]={"TENSION MINIMA","TENSION MAXIMA","TOLERANCIA (%)","CORRIENTE MINIMA","CORRIENTE MAXIMA","AJUSTE CERO DC","AJUSTE CERO AC","GUARDAR","VOLVER"};
+    const char* const ciclicoOp[]={"TIEMPO TOTAL","TIEMPO ON","TIEMPO OFF","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","AJUSTE CERO DC","AJUSTE CERO AC","GUARDAR","VOLVER"};
+    const char* const directoOp[]={"TIEMPO TOTAL","TENSION MINIMA","TENSION MAXIMA","CORRIENTE MINIMA","CORRIENTE MAXIMA","TEMPERATURA MAX.","INTERVALO REGISTRO","AJUSTE CERO DC","AJUSTE CERO AC","GUARDAR","VOLVER"};
     int n=-1;
-    if(modo==0)n=menuLista("CONFIG. AUTOMATICO",autoOp,5);
-    if(modo==1)n=menuLista("CONFIG. MANUAL",manualOp,7);
-    if(modo==2)n=menuLista("CONFIG. CICLICO",ciclicoOp,11);
-    if(modo==3)n=menuLista("CONFIG. DIRECTO",directoOp,9);
+    if(modo==0)n=menuLista("CONFIG. AUTOMATICO",autoOp,7);
+    if(modo==1)n=menuLista("CONFIG. MANUAL",manualOp,9);
+    if(modo==2)n=menuLista("CONFIG. CICLICO",ciclicoOp,13);
+    if(modo==3)n=menuLista("CONFIG. DIRECTO",directoOp,11);
 
     bool guardar=false, volver=false;
+    bool ejecutarCeroDC=false, ejecutarCeroAC=false;
     if(modo==0){
       if(n==0)cfgEnsayo[modo].tensionNominal=editarDecimal("TENSION NOMINAL",cfgEnsayo[modo].tensionNominal,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
       else if(n==2)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
-      else if(n==3)guardar=true; else if(n==4)volver=true;
+      else if(n==3)ejecutarCeroDC=true; else if(n==4)ejecutarCeroAC=true;
+      else if(n==5)guardar=true; else if(n==6)volver=true;
     } else if(modo==1){
       if(n==0)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
       else if(n==1)cfgEnsayo[modo].tensionMax=editarDecimal("TENSION MAXIMA",cfgEnsayo[modo].tensionMax,0.01f,limiteTensionActual(),"V");
       else if(n==2)cfgEnsayo[modo].toleranciaPct=editarDecimal("TOLERANCIA (%)",cfgEnsayo[modo].toleranciaPct,0.5f,50.0f,"%");
       else if(n==3)cfgEnsayo[modo].corrienteMin=editarDecimal("CORRIENTE MINIMA",cfgEnsayo[modo].corrienteMin,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
       else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
-      else if(n==5)guardar=true; else if(n==6)volver=true;
+      else if(n==5)ejecutarCeroDC=true; else if(n==6)ejecutarCeroAC=true;
+      else if(n==7)guardar=true; else if(n==8)volver=true;
     } else if(modo==2){
       if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
       else if(n==1)cfgEnsayo[modo].tiempoOn=editarTiempo("TIEMPO ON",cfgEnsayo[modo].tiempoOn);
@@ -863,7 +866,8 @@ static void configurarModo(byte modo) {
       else if(n==6)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
       else if(n==7)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
       else if(n==8)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
-      else if(n==9)guardar=true; else if(n==10)volver=true;
+      else if(n==9)ejecutarCeroDC=true; else if(n==10)ejecutarCeroAC=true;
+      else if(n==11)guardar=true; else if(n==12)volver=true;
     } else {
       if(n==0)cfgEnsayo[modo].tiempoTotal=editarTiempo("TIEMPO TOTAL",cfgEnsayo[modo].tiempoTotal);
       else if(n==1)cfgEnsayo[modo].tensionMin=editarDecimal("TENSION MINIMA",cfgEnsayo[modo].tensionMin,0.01f,limiteTensionActual(),"V");
@@ -872,7 +876,17 @@ static void configurarModo(byte modo) {
       else if(n==4)cfgEnsayo[modo].corrienteMax=editarDecimal("CORRIENTE MAXIMA",cfgEnsayo[modo].corrienteMax,0.01f,LIMITE_CORRIENTE_ENSAYO_A,"A");
       else if(n==5)cfgEnsayo[modo].temperaturaMax=editarDecimal("TEMP. MAX (0=OFF)",cfgEnsayo[modo].temperaturaMax,1.0f,120.0f,"C");
       else if(n==6)cfgEnsayo[modo].intervaloRegistro=editarTiempo("INTERVALO REGISTRO",cfgEnsayo[modo].intervaloRegistro);
-      else if(n==7)guardar=true; else if(n==8)volver=true;
+      else if(n==7)ejecutarCeroDC=true; else if(n==8)ejecutarCeroAC=true;
+      else if(n==9)guardar=true; else if(n==10)volver=true;
+    }
+
+    // El mismo cero fisico del ACS712 se comparte entre AC/DC y los cuatro modos.
+    // La captura guarda la media de offset y el ruido RMS para las dos mediciones.
+    if(ejecutarCeroDC || ejecutarCeroAC) {
+      if(ejecutarCeroDC) mensaje("AJUSTE CERO DC","RETIRAR CORRIENTE");
+      else mensaje("AJUSTE CERO AC","RETIRAR CORRIENTE");
+      if(calibrarCeroACS()) mensaje("CERO ACS712","GUARDADO EN ESP32");
+      else mensaje("CERO ACS712","ERROR ADS1115");
     }
 
     if(volver){cfgEnsayo[modo]=respaldo;return;}
@@ -2653,16 +2667,38 @@ static bool adquirirMediaRMS(uint8_t canal, float &media, float &rmsAC) {
   return isfinite(media)&&isfinite(rmsAC);
 }
 
-// Ejecutar SOLO sin corriente por el conductor primario del ACS712.
+// Ajuste compartido de cero ACS712 para DC y AC, disponible desde los cuatro modos.
+// 100 bloques de 16 conversiones = 1.600 conversiones totales.
+// Ejecutar solamente SIN corriente por el conductor primario.
 bool calibrarCeroACS() {
   if (!ads1115OK) return false;
-  float media=NAN, ruido=NAN;
-  if (!adquirirMediaRMS(ACS_CHANNEL,media,ruido)) return false;
-  acsCeroAdc_V=media;
-  acsRuidoAdc_V=ruido;
-  acsCeroValido=true;
-  acsCorrienteDCFiltrada=0.0f;
-  acsCorrienteACFiltrada=0.0f;
+
+  const uint16_t BLOQUES_CERO = 100;
+  const uint8_t CONVERSIONES_POR_BLOQUE = 16;
+  const uint32_t TOTAL_CONVERSIONES =
+    (uint32_t)BLOQUES_CERO * CONVERSIONES_POR_BLOQUE;
+  double sumaTotal = 0.0;
+  double sumaCuadradosTotal = 0.0;
+
+  for (uint16_t bloque = 0; bloque < BLOQUES_CERO; bloque++) {
+    for (uint8_t muestra = 0; muestra < CONVERSIONES_POR_BLOQUE; muestra++) {
+      float v = leerADSV(ACS_CHANNEL);
+      if (!isfinite(v)) return false;
+      sumaTotal += v;
+      sumaCuadradosTotal += (double)v * (double)v;
+    }
+    if ((bloque % 10) == 0) atenderServidorWeb();
+  }
+
+  acsCeroAdc_V = (float)(sumaTotal / TOTAL_CONVERSIONES);
+  double varianza = sumaCuadradosTotal / TOTAL_CONVERSIONES -
+                    (double)acsCeroAdc_V * (double)acsCeroAdc_V;
+  if (varianza < 0.0) varianza = 0.0;
+  acsRuidoAdc_V = sqrtf((float)varianza);
+
+  acsCeroValido = true;
+  acsCorrienteDCFiltrada = 0.0f;
+  acsCorrienteACFiltrada = 0.0f;
   guardarConfigAnalogica();
   return true;
 }
