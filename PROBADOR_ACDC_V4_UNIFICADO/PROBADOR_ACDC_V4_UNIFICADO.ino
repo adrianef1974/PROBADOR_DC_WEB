@@ -44,7 +44,7 @@ bool temperaturaOK = false;
 extern bool lm35Habilitado, ds18b20Habilitado;
 extern float acsSensDC_VA, acsSensAC_VA, acsFactorDivisor, acsFiltroAlpha;
 extern float zmptAjusteFactor, tensionDCFactor, tensionDCOffset;
-extern uint16_t acsMuestras, adsSPS;
+extern uint16_t acsMuestras, zmptMuestras, adsSPS;
 extern bool acsCeroValido, acsDivisorValidado;
 void guardarConfigAnalogica();
 bool calibrarCeroACS();
@@ -1788,11 +1788,11 @@ void menuConfiguracion() {
 void menuCalibracion() {
   const char* const op[] = {
     "TENSION DC", "TENSION AC", "CORRIENTE DC",
-    "CORRIENTE AC", "CERO ACS712", "TEMPERATURA", "VOLVER"
+    "CORRIENTE AC", "CERO ACS712", "CAL. CORRIENTE DC REAL", "CAL. CORRIENTE AC REAL", "TEMPERATURA", "VOLVER"
   };
   while (true) {
-    int n=menuLista("CALIBRACION",op,7);
-    if(n==6) return;
+    int n=menuLista("CALIBRACION",op,9);
+    if(n==8) return;
     if(n==0) {
       tensionDCFactor=editarDecimal("FACTOR TENSION DC",tensionDCFactor,0.001f,1.5f,"x");
       tensionDCOffset=editarDecimal("OFFSET TENSION DC",fabsf(tensionDCOffset),0.01f,5.0f,"V");
@@ -1819,6 +1819,10 @@ void menuCalibracion() {
       if(calibrarCeroACS()) mensaje("CERO ACS712","GUARDADO");
       else mensaje("CERO ACS712","ERROR ADS1115");
     } else if(n==5) {
+      calibrarCorrienteReferencia(false);
+    } else if(n==6) {
+      calibrarCorrienteReferencia(true);
+    } else if(n==7) {
       float t = leerTemperaturaC();
       if (isfinite(t)) {
         String valor = String(t, 1) + " C";
@@ -1937,7 +1941,7 @@ void menuConfigTecnica() {
   const char* const op[] = {
     "FACTOR DIVISOR ACS",
     "FILTRO CORRIENTE",
-    "MUESTRAS POR LECTURA",
+    "MUESTRAS ACS712", "MUESTRAS ZMPT",
     "VELOCIDAD ADS1115",
     "AJUSTE ZMPT",
     "LECTURA LM35 A2",
@@ -1946,8 +1950,8 @@ void menuConfigTecnica() {
     "VOLVER"
   };
   while(true) {
-    int n=menuLista("CONFIG. TECNICA",op,9);
-    if(n==8) return;
+    int n=menuLista("CONFIG. TECNICA",op,10);
+    if(n==9) return;
     if(n==0) {
       mensaje("FACTOR DIVISOR ACS","USE RELACION REAL");
       acsFactorDivisor=editarDecimal("FACTOR DIVISOR",acsFactorDivisor,0.01f,20.0f,"x");
@@ -1967,11 +1971,16 @@ void menuConfigTecnica() {
       guardarConfigAnalogica();
       mensaje("FILTRO","GUARDADO");
     } else if(n==2) {
-      acsMuestras=(uint16_t)editarDecimal("MUESTRAS ACS/ZMPT",(float)acsMuestras,10.0f,1000.0f,"");
-      if(acsMuestras<80) acsMuestras=80;
+      acsMuestras=(uint16_t)editarDecimal("MUESTRAS ACS",(float)acsMuestras,1.0f,1000.0f,"");
+      if(acsMuestras<16) acsMuestras=16;
       guardarConfigAnalogica();
-      mensaje("MUESTRAS","GUARDADAS");
+      mensaje("MUESTRAS ACS","GUARDADAS");
     } else if(n==3) {
+      zmptMuestras=(uint16_t)editarDecimal("MUESTRAS ZMPT",(float)zmptMuestras,1.0f,1000.0f,"");
+      if(zmptMuestras<16) zmptMuestras=16;
+      guardarConfigAnalogica();
+      mensaje("MUESTRAS ZMPT","GUARDADAS");
+    } else if(n==4) {
       const char* const tasas[]={"128 SPS","250 SPS","475 SPS","860 SPS"};
       int t=menuLista("ADS1115 SPS",tasas,4);
       if(t>=0 && t<=3) {
@@ -1981,19 +1990,19 @@ void menuConfigTecnica() {
         guardarConfigAnalogica();
         mensaje("VELOCIDAD ADS1115","GUARDADA");
       }
-    } else if(n==4) {
+    } else if(n==5) {
       zmptAjusteFactor=editarDecimal("AJUSTE ZMPT",zmptAjusteFactor,0.001f,10.0f,"x");
       guardarConfigAnalogica();
       mensaje("AJUSTE ZMPT","GUARDADO");
-    } else if(n==5) {
+    } else if(n==6) {
       lm35Habilitado = !lm35Habilitado;
       guardarConfigAnalogica();
       mensaje("LECTURA LM35 A2",lm35Habilitado?"HABILITADA":"DESHABILITADA");
-    } else if(n==6) {
+    } else if(n==7) {
       ds18b20Habilitado = !ds18b20Habilitado;
       guardarConfigAnalogica();
       mensaje("DS18B20 GPIO27",ds18b20Habilitado?"HABILITADO":"DESHABILITADO");
-    } else if(n==7) {
+    } else if(n==8) {
       guardarConfigAnalogica();
       mensaje("CONFIG. TECNICA","CAMBIOS GUARDADOS");
     }
@@ -2445,7 +2454,8 @@ static const byte ADS_ADDR = 0x48;
 static const byte ACS_CHANNEL = 0;   // A0
 static const byte ZMPT_CHANNEL = 1;  // A1
 static const byte LM35_CHANNEL = 2;   // A2
-static const uint16_t ACS_MUESTRAS_DEF = 430;
+static const uint16_t ACS_MUESTRAS_DEF = 112;
+static const uint16_t ZMPT_MUESTRAS_DEF = 430;
 static const float ACS_SENS_DC_DEF = 0.068f; // V/A experimental, OUT del sensor.
 static const float ACS_SENS_AC_DEF = 0.064f; // V/A provisional.
 static const float ZMPT_MIN_EXPERIMENTAL = 2.6f;
@@ -2470,6 +2480,7 @@ float zmptAjusteFactor = 1.0f;
 float tensionDCFactor = 1.0f;
 float tensionDCOffset = 0.0f;
 uint16_t acsMuestras = ACS_MUESTRAS_DEF;
+uint16_t zmptMuestras = ZMPT_MUESTRAS_DEF;
 uint16_t adsSPS = 860;
 bool acsCeroValido = false;
 bool acsDivisorValidado = false;
@@ -2502,6 +2513,7 @@ static void cargarConfigAnalogica() {
   acsFactorDivisor = prefsAnalog.getFloat("adiv", 1.0f);
   acsFiltroAlpha = prefsAnalog.getFloat("afilt", 0.35f);
   acsMuestras = prefsAnalog.getUShort("amues", ACS_MUESTRAS_DEF);
+  zmptMuestras = prefsAnalog.getUShort("zmues", ZMPT_MUESTRAS_DEF);
   adsSPS = prefsAnalog.getUShort("asps", 860);
   zmptAjusteFactor = prefsAnalog.getFloat("zadj", 1.0f);
   tensionDCFactor = prefsAnalog.getFloat("vdfac", 1.0f);
@@ -2516,7 +2528,8 @@ static void cargarConfigAnalogica() {
   if (!isfinite(acsSensAC_VA) || acsSensAC_VA < 0.001f || acsSensAC_VA > 1.0f) acsSensAC_VA=ACS_SENS_AC_DEF;
   if (!isfinite(acsFactorDivisor) || acsFactorDivisor < 1.0f || acsFactorDivisor > 20.0f) { acsFactorDivisor=1.0f; acsDivisorValidado=false; }
   if (!isfinite(acsFiltroAlpha) || acsFiltroAlpha < 0.05f || acsFiltroAlpha > 1.0f) acsFiltroAlpha=0.35f;
-  if (acsMuestras < 80 || acsMuestras > 1000) acsMuestras=ACS_MUESTRAS_DEF;
+  if (acsMuestras < 16 || acsMuestras > 1000) acsMuestras=ACS_MUESTRAS_DEF;
+  if (zmptMuestras < 16 || zmptMuestras > 1000) zmptMuestras=ZMPT_MUESTRAS_DEF;
   if (adsSPS!=128 && adsSPS!=250 && adsSPS!=475 && adsSPS!=860) adsSPS=860;
   if (!isfinite(zmptAjusteFactor) || zmptAjusteFactor<0.1f || zmptAjusteFactor>10.0f) zmptAjusteFactor=1.0f;
   if (!isfinite(tensionDCFactor) || tensionDCFactor<0.5f || tensionDCFactor>1.5f) tensionDCFactor=1.0f;
@@ -2531,7 +2544,8 @@ void guardarConfigAnalogica() {
   prefsAnalog.putFloat("asac",acsSensAC_VA);
   prefsAnalog.putFloat("adiv",acsFactorDivisor);
   prefsAnalog.putFloat("afilt",acsFiltroAlpha);
-  prefsAnalog.putUShort("amues",acsMuestras);
+   prefsAnalog.putUShort("amues",acsMuestras);
+  prefsAnalog.putUShort("zmues",zmptMuestras);
   prefsAnalog.putUShort("asps",adsSPS);
   prefsAnalog.putFloat("zadj",zmptAjusteFactor);
   prefsAnalog.putFloat("vdfac",tensionDCFactor);
@@ -2651,17 +2665,17 @@ static float leerADSV(uint8_t canal) {
   return ads1115.computeVolts(cuenta);
 }
 
-static bool adquirirMediaRMS(uint8_t canal, float &media, float &rmsAC) {
-  if (!ads1115OK || canal>3) return false;
+static bool adquirirMediaRMS(uint8_t canal, uint16_t cantidadMuestras, float &media, float &rmsAC) {
+  if (!ads1115OK || canal>3 || cantidadMuestras<1) return false;
   double suma=0.0, suma2=0.0;
-  for (uint16_t i=0;i<acsMuestras;i++) {
+  for (uint16_t i=0;i<cantidadMuestras;i++) {
     float v=leerADSV(canal);
     if (!isfinite(v)) return false;
     suma+=v; suma2+=(double)v*(double)v;
     if ((i & 31)==0) atenderServidorWeb();
   }
-  media=(float)(suma/acsMuestras);
-  double var=suma2/acsMuestras-(double)media*media;
+  media=(float)(suma/cantidadMuestras);
+  double var=suma2/cantidadMuestras-(double)media*media;
   if (var<0) var=0;
   rmsAC=sqrtf((float)var);
   return isfinite(media)&&isfinite(rmsAC);
@@ -2711,10 +2725,65 @@ bool calibrarCeroACS() {
   guardarConfigAnalogica();
   return true;
 }
+// Calibración de escala usando un amperímetro externo como referencia.
+// El usuario ingresa la corriente REAL aplicada; se calcula la sensibilidad del ACS712.
+static bool calibrarCorrienteReferencia(bool esAC) {
+  if (!ads1115OK || !acsCeroValido || !acsDivisorValidado) {
+    mensaje("CALIBRACION ACS","REVISAR CERO/DIVISOR");
+    return false;
+  }
+
+  float referencia = editarDecimal(esAC ? "CORRIENTE REAL AC" : "CORRIENTE REAL DC",
+                                   0.500f, 0.001f, 30.0f, "A");
+  if (!isfinite(referencia) || referencia < 0.01f) {
+    mensaje("VALOR INVALIDO","CALIBRACION CANCELADA");
+    return false;
+  }
+
+  float media=NAN, rms=NAN;
+  if (!adquirirMediaRMS(ACS_CHANNEL, acsMuestras, media, rms)) {
+    mensaje("ACS712","ERROR DE LECTURA");
+    return false;
+  }
+
+  float sensibilidad=NAN;
+  if (esAC) {
+    float rmsSenal2 = rms*rms - acsRuidoAdc_V*acsRuidoAdc_V;
+    if (rmsSenal2 <= 0.0000001f) {
+      mensaje("SENAL AC BAJA","REVISAR CORRIENTE");
+      return false;
+    }
+    sensibilidad = sqrtf(rmsSenal2) * acsFactorDivisor / referencia;
+  } else {
+    float delta = (acsCeroAdc_V - media) * acsFactorDivisor;
+    if (delta <= 0.00001f) {
+      mensaje("SENAL DC INVALIDA","REVISAR POLARIDAD");
+      return false;
+    }
+    sensibilidad = delta / referencia;
+  }
+
+  if (!isfinite(sensibilidad) || sensibilidad < 0.001f || sensibilidad > 1.0f) {
+    mensaje("CALIBRACION FUERA","DEL RANGO VALIDO");
+    return false;
+  }
+
+  if (esAC) acsSensAC_VA = sensibilidad;
+  else acsSensDC_VA = sensibilidad;
+
+  acsCorrienteDCFiltrada = NAN;
+  acsCorrienteACFiltrada = NAN;
+  guardarConfigAnalogica();
+
+  mensaje(esAC ? "ESCALA AC GUARDADA" : "ESCALA DC GUARDADA",
+          "CALIBRACION CORRECTA");
+  return true;
+}
+
 float leerCorrienteACS_A() {
   if (!ads1115OK || !acsCeroValido || !acsDivisorValidado) return NAN;
   float media=NAN, rms=NAN;
-  if (!adquirirMediaRMS(ACS_CHANNEL,media,rms)) return NAN;
+  if (!adquirirMediaRMS(ACS_CHANNEL,acsMuestras,media,rms)) return NAN;
   acsMediaActual_V=media;
   acsRmsActual_V=rms;
 
@@ -2750,7 +2819,7 @@ static float factorBaseZMPT(float v) {
 
 static float leerRMSZmpt() {
   float media=NAN,rms=NAN;
-  if (!adquirirMediaRMS(ZMPT_CHANNEL,media,rms)) return NAN;
+  if (!adquirirMediaRMS(ZMPT_CHANNEL,zmptMuestras,media,rms)) return NAN;
   zmptRmsActual_V=rms;
   return rms;
 }
