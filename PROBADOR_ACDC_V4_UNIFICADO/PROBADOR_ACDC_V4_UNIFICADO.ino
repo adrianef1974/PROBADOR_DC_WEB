@@ -2668,30 +2668,39 @@ static bool adquirirMediaRMS(uint8_t canal, float &media, float &rmsAC) {
 }
 
 // Ajuste compartido de cero ACS712 para DC y AC, disponible desde los cuatro modos.
-// 100 bloques de 16 conversiones = 1.600 conversiones totales.
+// Se toman 100 lecturas; cada lectura es el promedio de 16 conversiones ADS1115.
+// Total: 1.600 conversiones. El ruido se calcula sobre las conversiones individuales
+// para que sea compatible con el RMS utilizado luego durante la medicion AC.
 // Ejecutar solamente SIN corriente por el conductor primario.
 bool calibrarCeroACS() {
   if (!ads1115OK) return false;
 
-  const uint16_t BLOQUES_CERO = 100;
-  const uint8_t CONVERSIONES_POR_BLOQUE = 16;
+  const uint16_t LECTURAS_CERO = 100;
+  const uint8_t CONVERSIONES_POR_LECTURA = 16;
   const uint32_t TOTAL_CONVERSIONES =
-    (uint32_t)BLOQUES_CERO * CONVERSIONES_POR_BLOQUE;
-  double sumaTotal = 0.0;
-  double sumaCuadradosTotal = 0.0;
+    (uint32_t)LECTURAS_CERO * CONVERSIONES_POR_LECTURA;
 
-  for (uint16_t bloque = 0; bloque < BLOQUES_CERO; bloque++) {
-    for (uint8_t muestra = 0; muestra < CONVERSIONES_POR_BLOQUE; muestra++) {
+  double sumaPromedios = 0.0;
+  double sumaCuadradosConversiones = 0.0;
+
+  for (uint16_t lectura = 0; lectura < LECTURAS_CERO; lectura++) {
+    double sumaLectura = 0.0;
+
+    for (uint8_t conversion = 0; conversion < CONVERSIONES_POR_LECTURA; conversion++) {
       float v = leerADSV(ACS_CHANNEL);
       if (!isfinite(v)) return false;
-      sumaTotal += v;
-      sumaCuadradosTotal += (double)v * (double)v;
+      sumaLectura += v;
+      sumaCuadradosConversiones += (double)v * (double)v;
     }
-    if ((bloque % 10) == 0) atenderServidorWeb();
+
+    float promedioLectura = (float)(sumaLectura / CONVERSIONES_POR_LECTURA);
+    sumaPromedios += promedioLectura;
+
+    if ((lectura % 10) == 0) atenderServidorWeb();
   }
 
-  acsCeroAdc_V = (float)(sumaTotal / TOTAL_CONVERSIONES);
-  double varianza = sumaCuadradosTotal / TOTAL_CONVERSIONES -
+  acsCeroAdc_V = (float)(sumaPromedios / LECTURAS_CERO);
+  double varianza = sumaCuadradosConversiones / TOTAL_CONVERSIONES -
                     (double)acsCeroAdc_V * (double)acsCeroAdc_V;
   if (varianza < 0.0) varianza = 0.0;
   acsRuidoAdc_V = sqrtf((float)varianza);
@@ -2702,7 +2711,6 @@ bool calibrarCeroACS() {
   guardarConfigAnalogica();
   return true;
 }
-
 float leerCorrienteACS_A() {
   if (!ads1115OK || !acsCeroValido || !acsDivisorValidado) return NAN;
   float media=NAN, rms=NAN;
