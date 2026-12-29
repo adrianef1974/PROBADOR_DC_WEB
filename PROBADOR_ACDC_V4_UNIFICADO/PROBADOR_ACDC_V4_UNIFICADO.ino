@@ -81,6 +81,7 @@ static float leerTensionDC();
 static bool seleccionarRangoAC(float esperadoMin, float esperadoMax);
 static float editarDecimal(const char* titulo, float actual, float paso, float maximo, const char* unidad);
 static bool calibrarCorrienteReferencia(bool esAC);
+static void reiniciarFiltrosACS();
 
 // Se habilita primero el pull-up y despues la salida en nivel inactivo.
 // Esto reduce la posibilidad de que una entrada activa LOW quede flotando
@@ -343,10 +344,12 @@ void menuSeleccionACDC() {
 
   if (n == 0) {
     tipoMedicion = "AC";
+    reiniciarFiltrosACS();
     aplicarSeleccionMedicion(); // R3 en reposo: AC. R4 reservado.
     mostrarConfirmacionACDC("AC");
   } else if (n == 1) {
     tipoMedicion = "DC";
+    reiniciarFiltrosACS();
     aplicarSeleccionMedicion(); // R3 activado: DC. R1/R2 siguen apagados.
     mostrarConfirmacionACDC("DC");
   }
@@ -1816,7 +1819,7 @@ void menuCalibracion() {
       guardarConfigAnalogica();
       mensaje("CORRIENTE AC","FACTOR GUARDADO");
     } else if(n==4) {
-      mensaje("ACS712 SIN CORRIENTE","ESPERE CALIBRACION");
+      mensaje("ACS712 SIN CORRIENTE","RETIRAR CORRIENTE");
       if(calibrarCeroACS()) mensaje("CERO ACS712","GUARDADO");
       else mensaje("CERO ACS712","ERROR ADS1115");
     } else if(n==5) {
@@ -2754,9 +2757,9 @@ static bool calibrarCorrienteReferencia(bool esAC) {
       mensaje("SENAL AC BAJA","REVISAR CORRIENTE");
       return false;
     }
-    sensibilidad = sqrtf(rmsSenal2) * acsFactorDivisor / referencia;
+    sensibilidad = sqrtf(rmsSenal2) / referencia;
   } else {
-    float delta = (acsCeroAdc_V - media) * acsFactorDivisor;
+    float delta = (acsCeroAdc_V - media);
     if (delta <= 0.00001f) {
       mensaje("SENAL DC INVALIDA","REVISAR POLARIDAD");
       return false;
@@ -2779,6 +2782,11 @@ static bool calibrarCorrienteReferencia(bool esAC) {
   mensaje(esAC ? "ESCALA AC GUARDADA" : "ESCALA DC GUARDADA",
           "CALIBRACION CORRECTA");
   return true;
+}
+
+static void reiniciarFiltrosACS() {
+  acsCorrienteDCFiltrada = NAN;
+  acsCorrienteACFiltrada = NAN;
 }
 
 float leerCorrienteACS_A() {
